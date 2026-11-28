@@ -1,0 +1,36 @@
+-- ============================================================
+-- نینا شاپ — طرحِ دیتابیسِ D1
+-- در داشبوردِ کلودفلر: Storage & Databases → D1 → nina-db →
+-- Console → کلِ این فایل را پیست کن و Run بزن.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS orders (
+  code          TEXT PRIMARY KEY,              -- N-XXXXXXX
+  status        TEXT NOT NULL DEFAULT 'created', -- created|sent|paid|shipped|mismatch|rejected|expired
+  items         TEXT NOT NULL,                 -- JSON: [{id,name,price,qty,size,color}]
+  pricing       TEXT NOT NULL,                 -- JSON: {itemsTotal,shipping,offset,payAmount}
+  buyer_name    TEXT NOT NULL,
+  buyer_phone   TEXT NOT NULL,
+  buyer_province TEXT NOT NULL DEFAULT '',
+  buyer_city    TEXT NOT NULL DEFAULT '',
+  buyer_address TEXT NOT NULL,
+  buyer_note    TEXT NOT NULL DEFAULT '',
+  note          TEXT NOT NULL DEFAULT '',      -- یادداشتِ فروشنده برایِ مشتری
+  tracking      TEXT NOT NULL DEFAULT '',      -- کدِ رهگیریِ پست
+  stock_done    INTEGER NOT NULL DEFAULT 0,    -- کاهشِ موجودیِ یک‌باره
+  created_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_phone  ON orders (buyer_phone, created_at DESC);
+
+-- دفترِ کاهشِ موجودی (برایِ کاهشِ یک‌باره و ضدِ تکرار)
+CREATE TABLE IF NOT EXISTS stock_ledger (
+  product_id TEXT NOT NULL,
+  order_code TEXT NOT NULL,
+  qty        INTEGER NOT NULL,
+  at         INTEGER NOT NULL,
+  PRIMARY KEY (product_id, order_code)
+);

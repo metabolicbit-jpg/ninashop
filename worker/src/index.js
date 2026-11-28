@@ -1,0 +1,209 @@
+/* ============================================================
+   نینا شاپ — Worker کلودفلر (api.banooi.ir)
+   نسخهٔ ۱: سفارشِ مشتری در D1، وضعیتِ عمومی، اعلامِ پرداخت،
+   و endpointsِ پنل (خواندن/به‌روزرسانی با توکنِ مدیر).
+   قیمت‌گذاری سمتِ سرور است: اقلام با data/products.jsonِ سایت
+   تطبیق داده می‌شوند، نه با اعدادِ مرورگرِ مشتری.
+   ============================================================ */
+
+const SITE_ORIGIN = 'https://banooi.ir';        // بعد از فعال‌شدنِ دامنه
+const PAGES_ORIGIN = 'https://metabolicbit-jpg.github.io'; // تا مهاجرت، سایتِ فعلی
+const ALLOWED_ORIGINS = ['https://banooi.ir', 'https://www.banooi.ir', PAGES_ORIGIN + '/ninashop'];
+const ORDER_TTL_HOURS = 6;
+
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; /* بدونِ I,L,O,0,1 */
+
+function cors(origin) {
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.indexOf(origin) !== -1 ? origin : ALLOWED_ORIGINS[0],
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Access-Control-Max-Age': '86400'
+  };
+}
+function json(data, status, origin) {
+  return new Response(JSON.stringify(data), {
+    status: status || 200,
+    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors(origin || ''))
+  });
+}
+
+/* ---------- کدِ سفارش و مبلغِ انگشت‌نگار (همان الگوریتمِ سایت) ---------- */
+function newCode() {
+  let rnd = '';
+  for (let i = 0; i < 3; i++) rnd += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  const t = Date.now().toString(36).toUpperCase().slice(-4).replace(/[ILO01]/g, 'X');
+  return 'N-' + rnd + t;
+}
+function hash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+function uniqueOffset(code) { return 1 + (hash(code) % 97); }
+
+/* ---------- پیکربندیِ سایت (کشِ ۵ دقیقه‌ای در حافظهٔ ایزوله) ---------- */
+let cfgCache = { at: 0, data: null };
+async function siteCfg(env) {
+  if (cfgCache.data && Date.now() - cfgCache.at < 300000) return cfgCache.data;
+  const res = await fetch(SITE_ORIGIN + '/data/site.json', { cf: { cacheTtl: 300 } })
+    .catch(() => null);
+  let data = null;
+  if (res && res.ok) { try { data = await res.json(); } catch (e) {} }
+  if (!data) data = { payments: { cardToCard: { shippingFee: 0 } }, products: [] };
+  cfgCache = { at: Date.now(), data: data };
+  return data;
+}
+
+/* ---------- اعتبارسنجی ---------- */
+function normDigits(s) {
+  return String(s || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+}
+function validPhone(p) { return /^0\d{10}$/.test(normDigits(p)); }
+
+/* ---------- اقلام: تطبیق با محصولاتِ واقعیِ سایت ---------- */
+async function priceItems(env, rawItems) {
+  const cfg = await siteCfg(env);
+  const products = cfg.products || [];
+  const out = [];
+  let itemsTotal = 0;
+  for (const it of (rawItems || [])) {
+    const p = products.filter(x => x.id === it.id)[0];
+    if (!p) return { error: 'محصولی با شناسهٔ ' + it.id + ' پیدا نشد' };
+    const qty = Math.max(1, Math.min(20, Number(it.qty) || 1));
+    out.push({ id: p.id, name: p.name, price: p.price, qty: qty, size: it.size || '', color: it.color || '' });
+    itemsTotal += p.price * qty;
+  }
+  if (!out.length) return { error: 'سبدِ خالی است' };
+  const shipping = Number((cfg.payments && cfg.payments.cardToCard && cfg.payments.cardToCard.shippingFee) || 0);
+  return { items: out, itemsTotal: itemsTotal, shipping: shipping };
+}
+
+/* ---------- روتر ---------- */
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const origin = request.headers.get('Origin') || '';
+    const path = url.pathname.replace(/\/+$/, '');
+
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
+    if (!path.startsWith('/api/')) return json({ error: 'not found' }, 404, origin);
+
+    try {
+      /* سلام */
+      if (path === '/api/health' && request.method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT 1 AS ok').all();
+        return json({ ok: true, db: results[0].ok === 1 }, 200, origin);
+      }
+
+      /* ---------- مشتری: ثبتِ سفارش ---------- */
+      if (path === '/api/orders' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const b = body.buyer || {};
+        if (!b.name || String(b.name).trim().length < 3) return json({ error: 'نام را کامل بنویس' }, 400, origin);
+        if (!validPhone(b.phone)) return json({ error: 'شمارهٔ موبایل نامعتبر است' }, 400, origin);
+        if (!b.address || String(b.address).trim().length < 10) return json({ error: 'نشانی را کامل بنویس' }, 400, origin);
+
+        const priced = await priceItems(env, body.items);
+        if (priced.error) return json({ error: priced.error }, 400, origin);
+
+        const code = newCode();
+        const pricing = {
+          itemsTotal: priced.itemsTotal,
+          shipping: priced.shipping,
+          offset: uniqueOffset(code),
+          payAmount: priced.itemsTotal + priced.shipping + uniqueOffset(code)
+        };
+        const now = Date.now();
+        await env.DB.prepare(
+          'INSERT INTO orders (code,status,items,pricing,buyer_name,buyer_phone,buyer_province,buyer_city,buyer_address,buyer_note,created_at,expires_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)'
+        ).bind(
+          code, 'created', JSON.stringify(priced.items), JSON.stringify(pricing),
+          String(b.name).trim(), normDigits(b.phone), b.province || '', b.city || '',
+          String(b.address).trim(), b.note || '', now, now + ORDER_TTL_HOURS * 3600000, now
+        ).run();
+
+        return json({ ok: true, code: code, pricing: pricing, expiresAt: now + ORDER_TTL_HOURS * 3600000 }, 200, origin);
+      }
+
+      /* ---------- مشتری: وضعیتِ عمومیِ سفارش (بدونِ PII) ---------- */
+      const mStatus = path.match(/^\/api\/orders\/([A-Z0-9-]+)$/);
+      if (mStatus && request.method === 'GET') {
+        const o = await env.DB.prepare('SELECT code,status,note,tracking,updated_at,expires_at FROM orders WHERE code=?1')
+          .bind(mStatus[1]).first();
+        if (!o) return json({ error: 'سفارش پیدا نشد' }, 404, origin);
+        return json({ code: o.code, status: o.status, note: o.note, tracking: o.tracking, updated: o.updated_at, expiresAt: o.expires_at }, 200, origin);
+      }
+
+      /* ---------- مشتری: «پرداخت کردم» ---------- */
+      const mPaid = path.match(/^\/api\/orders\/([A-Z0-9-]+)\/declared$/);
+      if (mPaid && request.method === 'POST') {
+        const o = await env.DB.prepare('SELECT status,expires_at FROM orders WHERE code=?1').bind(mPaid[1]).first();
+        if (!o) return json({ error: 'سفارش پیدا نشد' }, 404, origin);
+        if (o.status !== 'created') return json({ ok: true, status: o.status }, 200, origin);
+        if (Date.now() > o.expires_at) return json({ error: 'مهلتِ پرداخت تمام شده' }, 410, origin);
+        await env.DB.prepare("UPDATE orders SET status='sent', updated_at=?2 WHERE code=?1").bind(mPaid[1], Date.now()).run();
+        return json({ ok: true, status: 'sent' }, 200, origin);
+      }
+
+      /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
+      const auth = request.headers.get('Authorization') || '';
+      const isAdmin = auth === 'Bearer ' + env.ADMIN_TOKEN;
+      if (path.startsWith('/api/admin/')) {
+        if (!isAdmin) return json({ error: 'دسترسی نداری' }, 401, origin);
+
+        if (path === '/api/admin/orders' && request.method === 'GET') {
+          const st = url.searchParams.get('status');
+          let sql = 'SELECT * FROM orders';
+          const args = [];
+          if (st) { sql += ' WHERE status=?1'; args.push(st); }
+          sql += ' ORDER BY created_at DESC LIMIT 200';
+          const stmt = args.length ? env.DB.prepare(sql).bind(args[0]) : env.DB.prepare(sql);
+          const { results } = await stmt.all();
+          const orders = (results || []).map(function (o) {
+            return {
+              code: o.code, status: o.status, items: JSON.parse(o.items), pricing: JSON.parse(o.pricing),
+              buyer: { name: o.buyer_name, phone: o.buyer_phone, province: o.buyer_province, city: o.buyer_city, address: o.buyer_address, note: o.buyer_note },
+              note: o.note, tracking: o.tracking, stockDone: !!o.stock_done,
+              created: o.created_at, expiresAt: o.expires_at, updated: o.updated_at
+            };
+          });
+          return json({ orders: orders }, 200, origin);
+        }
+
+        const mAdmin = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)$/);
+        if (mAdmin && request.method === 'PATCH') {
+          const body = await request.json().catch(() => ({}));
+          const o = await env.DB.prepare('SELECT status,stock_done FROM orders WHERE code=?1').bind(mAdmin[1]).first();
+          if (!o) return json({ error: 'سفارش پیدا نشد' }, 404, origin);
+          const status = body.status || o.status;
+          const note = body.note !== undefined ? String(body.note) : undefined;
+          const tracking = body.tracking !== undefined ? String(body.tracking) : undefined;
+          const sets = ['status=?2', 'updated_at=?3'], vals = [status, Date.now()];
+          if (note !== undefined) { sets.push('note=?' + (vals.length + 2)); vals.push(note); }
+          if (tracking !== undefined) { sets.push('tracking=?' + (vals.length + 2)); vals.push(tracking); }
+          /* کاهشِ موجودیِ یک‌باره رویِ paid/shipped */
+          let stockDone = o.stock_done;
+          if ((status === 'paid' || status === 'shipped') && !o.stock_done) {
+            stockDone = 1; sets.push('stock_done=1');
+            const full = await env.DB.prepare('SELECT items FROM orders WHERE code=?1').bind(mAdmin[1]).first();
+            const items = JSON.parse(full.items);
+            for (const it of items) {
+              await env.DB.prepare('INSERT OR IGNORE INTO stock_ledger (product_id,order_code,qty,at) VALUES (?1,?2,?3,?4)')
+                .bind(it.id, mAdmin[1], it.qty, Date.now()).run();
+            }
+          }
+          await env.DB.prepare('UPDATE orders SET ' + sets.join(',') + ' WHERE code=?1')
+            .bind.apply(null, [mAdmin[1]].concat(vals)).run();
+          return json({ ok: true, status: status, stockDone: !!stockDone }, 200, origin);
+        }
+      }
+
+      return json({ error: 'not found' }, 404, origin);
+    } catch (e) {
+      return json({ error: 'خطایِ سرور', detail: String(e && e.message) }, 500, origin);
+    }
+  }
+};

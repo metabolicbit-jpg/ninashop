@@ -1,0 +1,10 @@
+name = "banooi"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# دیتابیسِ D1 — بعد از ساختِ دیتابیس در داشبورد، شناسه‌اش را
+# جایِ PLACEHOLDER بگذار (قدمِ ۳ راهنما). نامِ binding حتماً DB بماند.
+[[d1_databases]]
+binding = "DB"
+database_name = "nina-db"
+database_id = "PLACEHOLDER_PUT_D1_ID_HERE"
