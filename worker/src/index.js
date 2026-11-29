@@ -50,9 +50,21 @@ async function siteCfg(env) {
     .catch(() => null);
   let data = null;
   if (res && res.ok) { try { data = await res.json(); } catch (e) {} }
-  if (!data) data = { payments: { cardToCard: { shippingFee: 0 } }, products: [] };
+  if (!data) data = { payments: { cardToCard: { shippingFee: 0 } } };
   cfgCache = { at: Date.now(), data: data };
   return data;
+}
+
+/* محصولات از فایلِ خودشان می‌آیند: data/products.json (فهرستِ ساده) */
+let prodCache = { at: 0, list: null };
+async function productsCfg(env) {
+  if (prodCache.list && Date.now() - prodCache.at < 300000) return prodCache.list;
+  const res = await fetch(SITE_ORIGIN + '/data/products.json', { cf: { cacheTtl: 300 } })
+    .catch(() => null);
+  let list = null;
+  if (res && res.ok) { try { const d = await res.json(); if (Array.isArray(d)) list = d; } catch (e) {} }
+  prodCache = { at: Date.now(), list: list || [] };
+  return prodCache.list;
 }
 
 /* ---------- اعتبارسنجی ---------- */
@@ -65,7 +77,7 @@ function validPhone(p) { return /^0\d{10}$/.test(normDigits(p)); }
 /* ---------- اقلام: تطبیق با محصولاتِ واقعیِ سایت ---------- */
 async function priceItems(env, rawItems) {
   const cfg = await siteCfg(env);
-  const products = cfg.products || [];
+  const products = await productsCfg(env);
   const out = [];
   let itemsTotal = 0;
   for (const it of (rawItems || [])) {
