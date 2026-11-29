@@ -7,4 +7,4 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "nina-db"
-database_id = "PLACEHOLDER_PUT_D1_ID_HERE"
+database_id = "1e957062-b8e8-4631-9ebf-36ec0b5dc5df"
