@@ -186,24 +186,51 @@
     if (!lines.length) return fail('سبد خالی است.');
 
     var pay = (site.payments && site.payments.cardToCard) || {};
-    var code = Pay.newCode();
-    var pr = Pay.pricing(lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0),
-                        pay.shippingFee, code);
     var hours = Number(pay.expireHours) || 6;
+    var buyer = { name: name, phone: phone, province: prov, city: city, address: address, note: note };
+    var btn = document.getElementById('submitOrder');
 
-    var order = {
-      v: 1,
-      code: code,
-      created: Date.now(),
-      expiresAt: Date.now() + hours * 3600 * 1000,
-      items: lines,
-      buyer: { name: name, phone: phone, province: prov, city: city, address: address, note: note },
-      pricing: pr,
-      status: 'created'
-    };
-    Pay.putMyOrder(order);
-    Cart.clear();
-    location.href = 'payment.html?code=' + encodeURIComponent(code);
+    function finish(order) {
+      Pay.putMyOrder(order);
+      Cart.clear();
+      location.href = 'payment.html?code=' + encodeURIComponent(order.code);
+    }
+    function busy(on) {
+      if (!btn) return;
+      btn.disabled = on;
+      btn.style.opacity = on ? '0.6' : '';
+    }
+
+    /* مسیرِ محلیِ قبلی: سفارش در همین مرورگر ساخته می‌شود.
+       اگر سرور در دسترس نبود، هیچ سفارشی گم نمی‌شود. */
+    function localOrder() {
+      var code = Pay.newCode();
+      var pr = Pay.pricing(lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0),
+                          pay.shippingFee, code);
+      finish({
+        v: 1, code: code, created: Date.now(),
+        expiresAt: Date.now() + hours * 3600 * 1000,
+        items: lines, buyer: buyer, pricing: pr, status: 'created', local: true
+      });
+    }
+
+    /* اول سرور (D1): قیمت‌ها آن‌جا با data/products.json تطبیق داده می‌شوند
+       و کد و مبلغِ انگشت‌نگار را خودِ سرور می‌سازد. */
+    if (window.NinaAPI) {
+      busy(true);
+      window.NinaAPI.createOrder(lines, buyer).then(function (res) {
+        finish({
+          v: 1, code: res.code, created: Date.now(),
+          expiresAt: Number(res.expiresAt) || Date.now() + hours * 3600 * 1000,
+          items: lines, buyer: buyer, pricing: res.pricing, status: 'created', remote: true
+        });
+      }).catch(function () {
+        busy(false);
+        localOrder();
+      });
+      return;
+    }
+    localOrder();
   }
 
   function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }

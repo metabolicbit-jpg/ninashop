@@ -189,6 +189,11 @@
         </div>
         <div class="panel-card">
           <h3><i data-ic="bag"></i> سفارش‌ها</h3>
+          <div class="field-row">
+            <div class="field"><label>توکنِ مدیر (ADMIN_TOKEN — یک‌بار ذخیره می‌شود)</label><input id="o-token" type="password" dir="ltr" autocomplete="off" placeholder="ADMIN_TOKEN"></div>
+            <button class="btn btn-primary btn-sm" id="syncOrders" style="align-self:end"><i data-ic="rotate"></i> هم‌گام‌سازی با سرور</button>
+          </div>
+          <p class="hint" id="o-sync-msg" style="display:none"></p>
           <div id="ordersList"><p class="hint">هنوز سفارشی ثبت نشده.</p></div>
         </div>
       </section>
@@ -331,6 +336,7 @@
   </nav>
   <script src="../js/icons.js" defer></script>
   <script src="../js/payments.js" defer></script>
+  <script src="../js/api.js" defer></script>
   <script src="admin.js" defer></script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>

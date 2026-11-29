@@ -12,6 +12,7 @@
   var K_DATA = 'nina_v1_admin_data';   /* دادهٔ ویرایش‌شدهٔ محلی */
   var K_DIRTY = 'nina_v1_admin_dirty'; /* فهرستِ فایل‌هایِ تغییر‌کردهٔ منتشرنشده */
   var K_PII = 'nina_v1_orders_pii';    /* اطلاعاتِ خریدارِ هر سفارش — فقط در همین مرورگر، هرگز منتشر نمی‌شود */
+  var K_ADMIN_TOKEN = 'nina_v1_admin_token'; /* توکنِ APIِ مدیر (ADMIN_TOKEN) — فقط در همین مرورگر */
 
   /* دادهٔ محلی: {site:…, products:[…], testimonials:[…], posts:[…], faq:[…], orders:[…]} */
   var data = { site: null, products: [], testimonials: [], posts: [], faq: [], categories: [], orders: [] };
@@ -634,6 +635,64 @@
     try { localStorage.setItem(K_PII, JSON.stringify(p)); } catch (e) {}
   }
 
+  /* توکنِ مدیر: از کادر می‌خواند و یک‌بار در همین مرورگر ذخیره می‌کند */
+  function adminToken() {
+    var el = document.getElementById('o-token');
+    var v = el ? el.value.trim() : '';
+    if (v) { try { localStorage.setItem(K_ADMIN_TOKEN, v); } catch (e) {} return v; }
+    try { return localStorage.getItem(K_ADMIN_TOKEN) || ''; } catch (e) { return ''; }
+  }
+
+  /* ---------- هم‌گام‌سازی با سرور (D1 از راهِ Worker) ----------
+     سرور منبعِ حقیقتِ وضعیت است: وضعیتِ سرور جای وضعیتِ محلی می‌نشیند و
+     سفارش‌هایِ تازه‌یِ سرور اضافه می‌شوند؛ سفارشِ فقط-محلی حذف نمی‌شود.
+     اطلاعاتِ خریدارِ سرور به K_PII می‌رود و هرگز واردِ data.orders نمی‌شود،
+     تا با انتشارِ orders.json به ریپویِ عمومی درز نکند. */
+  function syncOrders(silent) {
+    var m = document.getElementById('o-sync-msg');
+    function say(t, ok) {
+      if (!m || silent) return;
+      m.textContent = t; m.style.display = '';
+      m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+    }
+    if (!window.NinaAPI) { say('پلِ API (js/api.js) بارگذاری نشده است.', false); return Promise.resolve(false); }
+    var tk = adminToken();
+    if (!tk) { say('توکنِ مدیر (ADMIN_TOKEN) را در کادرِ بالا بنویس؛ یک‌بار ذخیره می‌شود.', false); return Promise.resolve(false); }
+    return window.NinaAPI.adminList(tk).then(function (res) {
+      var remote = (res && res.orders) || [];
+      var byCode = {};
+      remote.forEach(function (o) { byCode[o.code] = o; });
+      var pii = piiLoad();
+      (data.orders || []).forEach(function (o) {
+        var r = byCode[o.code];
+        if (!r) return;
+        o.status = r.status; o.note = r.note || ''; o.tracking = r.tracking || '';
+        o.items = r.items || o.items; o.pricing = r.pricing || o.pricing;
+        o.created = r.created || o.created; o.expiresAt = r.expiresAt || o.expiresAt;
+        o.updated = r.updated || o.updated; o.stockDone = r.stockDone || o.stockDone;
+        if (r.buyer && (r.buyer.name || r.buyer.phone) && !pii[o.code]) {
+          pii[o.code] = { buyer: r.buyer, registered: Date.now(), fromServer: true };
+        }
+        delete byCode[o.code];
+      });
+      Object.keys(byCode).forEach(function (k) {
+        var r = byCode[k];
+        if (r.buyer && (r.buyer.name || r.buyer.phone)) {
+          pii[r.code] = { buyer: r.buyer, registered: Date.now(), fromServer: true };
+        }
+        delete r.buyer; /* اطلاعاتِ خریدار هرگز به data.orders نمی‌رود */
+        data.orders.push(r);
+      });
+      piiSave(pii);
+      saveLocal(); renderOrders();
+      say(R.fa(remote.length) + ' سفارش از سرور خوانده و هم‌گام شد.', true);
+      return true;
+    }).catch(function (e) {
+      say('هم‌گام‌سازی با سرور نشد: ' + e.message, false);
+      return false;
+    });
+  }
+
   function statusFilePath(code) { return 'data/order-status/' + encodeURIComponent(code) + '.json'; }
 
   function findOrder(code) {
@@ -733,6 +792,16 @@
 
     saveLocal(); markDirty('orders');
     renderOrders();
+    /* سرور هم همین وضعیت را بگیرد؛ صفحهٔ پرداختِ مشتری وضعیت را از D1 می‌خواند */
+    if (window.NinaAPI) {
+      var tk = adminToken();
+      if (tk) {
+        window.NinaAPI.adminPatch(tk, code, { status: st, note: o.note, tracking: o.tracking })
+          .catch(function () {
+            msg('pubMsg', 'وضعیت رویِ سرور ذخیره نشد؛ بعداً «هم‌گام‌سازی با سرور» را بزن.', false);
+          });
+      }
+    }
     msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '». برای رسیدنِ به مشتری، «انتشار» را بزن.', true);
   }
 
@@ -1029,6 +1098,12 @@
       function sendFile(path) {
         var key = Object.keys(FILES).filter(function (k) { return FILES[k] === path; })[0];
         var text = key === 'site' ? data.site : data[key];
+        /* سپرِ حریمِ خصوصی: هر چه شد، orders.jsonِ عمومی هرگز buyer ندارد */
+        if (key === 'orders') {
+          text = (text || []).map(function (o) {
+            var c = {}; Object.keys(o).forEach(function (k) { if (k !== 'buyer') c[k] = o[k]; }); return c;
+          });
+        }
         var body = key === 'sitemap' ? String(text) : JSON.stringify(text, null, 2) + '\n';
         return withRetry(function () { return putFile(path, body); })
           .then(function () { okItems.push(path); delete dirty[path]; })
@@ -1251,6 +1326,12 @@
     on('saveChannels', 'click', saveChannels);
     on('savePayments', 'click', savePayments);
     on('decodeOrder', 'click', decodeOrder);
+    on('syncOrders', 'click', function () { syncOrders(false); });
+    /* توکنِ ذخیره‌شده در کادر بنشیند */
+    try {
+      var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
+      if (savedTk) document.getElementById('o-token').value = savedTk;
+    } catch (e) {}
     on('addPost', 'click', function () { openPEditor(null); });
     on('savePost', 'click', savePost);
     on('cancelP', 'click', function () {
@@ -1374,9 +1455,11 @@
         data.orders = res[6] || [];
         saveLocal();
         fillSiteForm(); renderProducts(); renderTestimonials(); renderPosts(); renderFaq(); renderCategories(); renderOrders();
+        syncOrders(true);
       });
     } else {
       fillSiteForm(); renderProducts(); renderTestimonials(); renderPosts(); renderFaq(); renderCategories(); renderOrders();
+      syncOrders(true);
     }
     renderDirty();
     renderLog();

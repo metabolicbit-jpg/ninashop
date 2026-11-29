@@ -70,6 +70,19 @@
     timer = setInterval(paint, 1000);
   }
 
+  /* ---------- وضعیتِ از راهِ دور ----------
+     اول سرور (D1 از راهِ Worker)؛ اگر نرسید، فایلِ منتشرشدهٔ ریپو. */
+  function remoteStatus(code) {
+    if (window.NinaAPI) {
+      return window.NinaAPI.status(code).then(function (j) {
+        return j && j.status
+          ? { status: j.status, note: j.note || '', tracking: j.tracking || '' }
+          : null;
+      }).catch(function () { return Pay.fetchRemoteStatus(code); });
+    }
+    return Pay.fetchRemoteStatus(code);
+  }
+
   /* ---------- نمایِ سفارشِ فعال ---------- */
   function renderOrder(o) {
     var box = document.getElementById('payBox');
@@ -77,7 +90,7 @@
     var st = o.status;
 
     /* اگر فروشگاه وضعیت یا کدِ رهگیری را منتشر کرده، همان حرفِ آخر است */
-    Pay.fetchRemoteStatus(o.code).then(function (remote) {
+    remoteStatus(o.code).then(function (remote) {
       if (remote && ((remote.status && remote.status !== o.status) ||
                      (remote.tracking && remote.tracking !== o.tracking))) {
         if (remote.status) o.status = remote.status;
@@ -186,6 +199,8 @@
       /* وضعیت فقط وقتی عوض می‌شود که صفحه واقعاً ترک شود (رفتن به واتساپ)؛
          کلیکِ خالی و برگشتن، سفارش را «پرداخت‌شده» نشان نمی‌دهد */
       leavingForWa = o.code;
+      /* اعلامِ «پرداخت کردم» به سرور هم می‌رود؛ اگر نرسید، واتساپ همان حرفِ آخر است */
+      if (window.NinaAPI) window.NinaAPI.declare(o.code).catch(function () {});
     });
     R.paintIcons();
     startPolling(o.code);
@@ -220,7 +235,7 @@
       if (document.hidden) return;
       var o = Pay.myOrderByCode(code);
       if (!o) { stopPolling(); return; }
-      Pay.fetchRemoteStatus(code).then(function (remote) {
+      remoteStatus(code).then(function (remote) {
         if (remote && ((remote.status && remote.status !== o.status) ||
                        (remote.tracking && remote.tracking !== o.tracking))) {
           if (remote.status) o.status = remote.status;

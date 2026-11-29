@@ -6,7 +6,7 @@
      پشتیبانِ وقتی است که شبکه دیر یا قطع باشد
    - فونت و عکس: اول حافظه (نسخه‌دار و تغییرناپذیر)، سریع مثل اپ
    ============================================================ */
-var CACHE = 'nina_v9';
+var CACHE = 'nina_v10';
 var CORE = [
   './',
   'index.html',
@@ -24,6 +24,7 @@ var CORE = [
   'js/app.js',
   'js/cart.js',
   'js/payments.js',
+  'js/api.js',
   'js/geo.js',
   'js/account.js',
   'js/product.js',
