@@ -1,28 +1,28 @@
 [
   {
-    "code": "N-6ZQVXVU",
-    "created": 1795856995149,
-    "expiresAt": 1795878595149,
+    "code": "N-XB8NXFA",
+    "status": "paid",
     "items": [
       {
-        "id": "soutien-baran",
-        "name": "سوتینِ باران — بدونِ فریم",
-        "price": 429000,
+        "id": "short-naz",
+        "name": "شُرتِ ناز — پنبهٔ مصری",
+        "price": 189000,
         "qty": 1,
-        "size": "75B",
-        "color": "کرمی"
+        "size": "XL",
+        "color": "مشکی"
       }
     ],
     "pricing": {
-      "itemsTotal": 429000,
+      "itemsTotal": 189000,
       "shipping": 0,
-      "offset": 47,
-      "payAmount": 429047
+      "offset": 6,
+      "payAmount": 189006
     },
-    "status": "shipped",
-    "note": "ارسال شد، مبارک باشه",
+    "note": "تایید اولیه",
+    "tracking": "",
     "stockDone": true,
-    "updated": 1795868304855,
-    "tracking": "8256758586885588"
+    "created": 1795980871414,
+    "expiresAt": 1796002471414,
+    "updated": 1795981687525
   }
 ]
