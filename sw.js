@@ -5,8 +5,13 @@
      بعد از هر به‌روزرسانی، نسخهٔ تازه همان بار می‌آید؛ کش فقط
      پشتیبانِ وقتی است که شبکه دیر یا قطع باشد
    - فونت و عکس: اول حافظه (نسخه‌دار و تغییرناپذیر)، سریع مثل اپ
+   تغییرِ ۳۰ نوامبر ۲۰۲۶ (نسخهٔ v12):
+   - مهلتِ شبکه برای باز شدنِ صفحات از ۲.۵ به ۸ ثانیه رسید؛ روی
+     اینترنتِ موبایلِ ایران ۲.۵ ثانیه کم بود و صفحهٔ اشتباه باز می‌شد
+   - اگر شبکه دیر جواب داد، اول همان صفحه از کش پیدا می‌شود
+     (حتی بدونِ پارامترِ آدرس)؛ صفحهٔ اصلی فقط آخرین پناه است
    ============================================================ */
-var CACHE = 'nina_v11';
+var CACHE = 'nina_v12';
 var CORE = [
   './',
   'index.html',
@@ -77,13 +82,14 @@ self.addEventListener('fetch', function (e) {
   var isCode = isNav || isData || /\.(js|css)$/i.test(url.pathname) || /\.(html)$/i.test(url.pathname);
 
   if (isCode) {
-    /* کد و داده: اول شبکه با مهلتِ ۲.۵ ثانیه؛ در شکست، آخرین نسخهٔ ذخیره‌شده */
+    /* کد و داده: اول شبکه با مهلتِ محدود؛ در شکست، آخرین نسخهٔ ذخیره‌شده */
     e.respondWith(
       new Promise(function (resolve) {
         var settled = false;
-        /* داده (JSON) با no-cache می‌رود تا کشِ HTTPِ مرورگر (max-age ۶۰۰ ثانیه‌ایِ گیت‌هاب‌پیجز)
-           نسخهٔ کهنه را به‌جای شبکه پس ندهد؛ وگرنه تا ده دقیقه بعد از انتشار، سایت قدیمی را نشان می‌دهد */
-        var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, isData ? 6000 : 2500);
+        /* داده (JSON) با no-cache می‌رود تا کشِ HTTPِ مرورگر نسخهٔ کهنه را
+           به‌جایِ شبکه پس ندهد؛ صفحات (navigate) رویِ اینترنتِ موبایلِ ایران
+           ۸ ثانیه فرصت دارند، بقیهٔ کد ۲.۵ ثانیه */
+        var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, isData ? 6000 : (isNav ? 8000 : 2500));
         fetch(req, { cache: isData ? 'no-cache' : 'default' }).then(function (res) {
           if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
         }).catch(function () {
@@ -98,7 +104,13 @@ self.addEventListener('fetch', function (e) {
         if (res && !isNav && !isData) return res;   /* خطایِ واقعیِ سرور را پنهان نکن */
         return caches.match(req).then(function (hit) {
           if (hit) return hit;
-          if (isNav) return caches.match('./');
+          if (isNav) {
+            /* صفحهٔ درست را حتی بدونِ پارامترِ آدرس (مثل ?id=...) از کش پیدا کن؛
+               صفحهٔ اصلی فقط آخرین پناه است، نه جایِ هر صفحهٔ دیگر */
+            return caches.match(req, { ignoreSearch: true }).then(function (hit2) {
+              return hit2 || caches.match('./');
+            });
+          }
           return res || Response.error();
         });
       })
