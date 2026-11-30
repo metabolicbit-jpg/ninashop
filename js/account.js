@@ -118,6 +118,30 @@
     R.paintIcons();
   }
 
+  /* ---------- هم‌گام‌سازیِ خودکارِ وضعیت با سرور ----------
+     وضعیتِ هر سفارشِ شناخته‌شده از D1 خوانده و محلی به‌روز می‌شود؛
+     پنل بدونِ هیچ دکمه‌ای تازه می‌ماند. سفارش‌هایِ فقط-محلی
+     (قدیمی یا ساخته‌شده در قطعیِ شبکه) ۴۰۴ می‌گیرند و بی‌صدا رد می‌شوند. */
+  var refreshing = false;
+  function refreshStatuses() {
+    if (!window.NinaAPI || refreshing) return;
+    var list = Pay.myOrders().slice(0, 20);
+    if (!list.length) return;
+    refreshing = true;
+    var done = 0;
+    function finishOne() { if (++done === list.length) { refreshing = false; render(); } }
+    list.forEach(function (o) {
+      window.NinaAPI.status(o.code).then(function (r) {
+        var cur = Pay.myOrderByCode(o.code);
+        if (cur && (cur.status !== r.status || cur.tracking !== (r.tracking || '') || cur.note !== (r.note || ''))) {
+          cur.status = r.status; cur.note = r.note || ''; cur.tracking = r.tracking || '';
+          cur.updated = r.updated || cur.updated;
+          Pay.putMyOrder(cur);
+        }
+      }).catch(function () {}).then(finishOne);
+    });
+  }
+
   function boot() {
     R.initTheme();
     R.bindBottomNav();
@@ -131,6 +155,11 @@
     R.fetchJSON('data/products.json').catch(function () { return []; }).then(function (ps) {
       products = ps || [];
       render();
+      refreshStatuses();
+    });
+    setInterval(refreshStatuses, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) refreshStatuses();
     });
   }
 
