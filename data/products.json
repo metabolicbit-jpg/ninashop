@@ -1,7 +1,7 @@
 [
   {
     "id": "short-naz",
-    "name": "شُرتِ ناز — پنبهٔ مصری",
+    "name": "شُرتِ ناز ۱— پنبهٔ مصری",
     "category": "شُرت زنانه",
     "price": 189000,
     "oldPrice": 235000,
@@ -34,10 +34,11 @@
     ],
     "icon": "heart",
     "status": "active",
-    "featured": true,
+    "featured": 1,
     "image": "",
     "art": "panty",
-    "stock": 2
+    "stock": 2,
+    "bare": 0
   },
   {
     "id": "short-roya",
