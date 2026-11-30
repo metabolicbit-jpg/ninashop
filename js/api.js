@@ -49,6 +49,19 @@
     },
     adminPatch: function (token, code, patch) {
       return request('PATCH', '/api/admin/orders/' + encodeURIComponent(code), patch, token);
+    },
+
+    /* ---------- محتوا (فاز ۲) ---------- */
+    /* خواندنِ عمومیِ محتوایِ منتشرشده؛ ۴۰۴ یعنی هنوز در D1 نیست (fallback به فایل) */
+    content: function (key) {
+      return request('GET', '/api/content/' + encodeURIComponent(key));
+    },
+    adminContentList: function (token) {
+      return request('GET', '/api/admin/content', null, token);
+    },
+    /* انتشارِ محتوا در D1 (مسیرِ زنده)؛ گیت‌هاب مسیرِ بک‌آپ می‌ماند */
+    adminPutContent: function (token, key, data) {
+      return request('PUT', '/api/admin/content/' + encodeURIComponent(key), { data: data }, token);
     }
   };
 })();

@@ -1105,9 +1105,21 @@
           });
         }
         var body = key === 'sitemap' ? String(text) : JSON.stringify(text, null, 2) + '\n';
-        return withRetry(function () { return putFile(path, body); })
-          .then(function () { okItems.push(path); delete dirty[path]; })
-          .catch(function (e) { errItems.push(path + ' ← ' + ghErrText(e)); });
+        /* انتشارِ دومسیره (فاز ۲): اول D1 (زنده و آنی برای سایت)، بعد گیت‌هاب (بک‌آپ).
+           فقط وقتی هر دو سبز شدند، «منتشرنشده» پاک می‌شود؛ هر خطا جداگانه گزارش می‌شود. */
+        var tk = localStorage.getItem('nina_v1_admin_token');
+        var d1p = (key !== 'sitemap' && window.NinaAPI && tk)
+          ? withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, text); })
+            .then(function () { return null; }, function (e) { return 'D1: ' + ((e && e.message) || 'خطا'); })
+          : Promise.resolve(null);
+        return Promise.all([
+          d1p,
+          withRetry(function () { return putFile(path, body); })
+            .then(function () { return null; }, function (e) { return 'گیت‌هاب: ' + ghErrText(e); })
+        ]).then(function (errs) {
+          if (!errs[0] && !errs[1]) { okItems.push(path); delete dirty[path]; }
+          else errItems.push(path + ' ← ' + errs.filter(Boolean).join(' | '));
+        });
       }
       function sendUpload(u) {
         return withRetry(function () { return putFileB64(u.path, u.base64); })

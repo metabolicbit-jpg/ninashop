@@ -13,11 +13,27 @@ globalThis.fetch = async (url) => {
 };
 
 const calls = [];
+const contentStore = {};
 function mkStmt(sql, args) {
   return {
-    run: async () => { calls.push({ sql: sql.split(' ').slice(0, 3).join(' '), args: args || [] }); return { success: true }; },
-    all: async () => ({ results: [] }),
-    first: async () => globalThis.__firstRow || null,
+    run: async () => {
+      calls.push({ sql: sql.split(' ').slice(0, 3).join(' '), args: args || [] });
+      if (sql.startsWith('INSERT INTO content')) contentStore[args[0]] = { json: args[1], updated_at: args[2] };
+      return { success: true };
+    },
+    all: async () => {
+      if (sql.includes('FROM content ORDER')) {
+        return { results: Object.keys(contentStore).map(k => ({ key: k, updated_at: contentStore[k].updated_at })) };
+      }
+      return { results: [] };
+    },
+    first: async () => {
+      if (sql.includes('FROM content WHERE')) {
+        const r = contentStore[args[0]];
+        return r ? { json: r.json, updated_at: r.updated_at } : null;
+      }
+      return globalThis.__firstRow || null;
+    },
     bind(...a) {
       /* مثل D1 واقعی: bind بدونِ this می‌شکند */
       if (this === undefined || this === null) throw new Error('bind بدونِ this صدا زده شد');
@@ -83,6 +99,28 @@ const upd = calls.filter(c => c.sql.startsWith('UPDATE'));
 check('UPDATE orders اجرا شد', upd.length > 0);
 check('ترتیبِ bind درست است (کد، وضعیت)', upd.length && upd[upd.length - 1].args[0] === 'N-XB8NXFA' && upd[upd.length - 1].args[1] === 'paid', JSON.stringify(upd));
 globalThis.__firstRow = null;
+
+/* ۶: محتوا (فاز ۲) */
+const r6 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/content/products', {
+  method: 'PUT', headers: H, body: JSON.stringify({ data: [{ id: 'p1', price: 99000 }] })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PUT محتوا بدونِ توکن → 401', r6.status === 401, String(r6.status));
+
+const r7 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/content/products', {
+  method: 'PUT', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ data: [{ id: 'p1', price: 99000 }] })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PUT محتوا با توکن → 200', r7.status === 200, JSON.stringify(await r7.json()));
+
+const r8 = await worker.fetch(new Request('https://api.banooi.ir/api/content/products'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j8 = await r8.json();
+check('GET محتوایِ منتشرشده → 200 با داده', r8.status === 200 && j8.data && j8.data[0].id === 'p1', JSON.stringify(j8));
+
+const r9 = await worker.fetch(new Request('https://api.banooi.ir/api/content/faq'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('کلیدِ منتشرنشده → 404 (fallback سایت)', r9.status === 404, String(r9.status));
+
+const r10 = await worker.fetch(new Request('https://api.banooi.ir/api/content/nope'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('کلیدِ خارج از whitelist → 400', r10.status === 400, String(r10.status));
 
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');

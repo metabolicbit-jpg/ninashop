@@ -236,11 +236,22 @@
   }
 
   /* خواندنِ امنِ JSON از url؛ خطا را برمی‌گرداند نه اینکه قورت بدهد */
-  function fetchJSON(url) {
+  var CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders'];
+  function fetchJSONFile(url) {
     return fetch(url).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
+  }
+  /* خواندنِ JSON: برای محتوایِ منتشرشده اول D1 (API)، بعد فایلِ ریپو (fallback).
+     ۴۰۴ یا قطعیِ API یعنی fallback؛ سایت هرگز به‌خاطرِ D1 نمی‌ایستد. */
+  function fetchJSON(url) {
+    var m = String(url).match(/data\/([a-z]+)\.json(?:\?.*)?$/);
+    if (m && window.NinaAPI && CONTENT_KEYS.indexOf(m[1]) > -1) {
+      return window.NinaAPI.content(m[1]).then(function (r) { return r.data; })
+        .catch(function () { return fetchJSONFile(url); });
+    }
+    return fetchJSONFile(url);
   }
 
   /* ---------- ظاهرِ نرم: reveal با IntersectionObserver (مشترک بینِ همهٔ صفحه‌ها) ---------- */

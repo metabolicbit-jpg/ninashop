@@ -11,12 +11,15 @@ const PAGES_ORIGIN = 'https://metabolicbit-jpg.github.io'; // تا مهاجرت�
 const ALLOWED_ORIGINS = ['https://banooi.ir', 'https://www.banooi.ir', PAGES_ORIGIN + '/ninashop'];
 const ORDER_TTL_HOURS = 6;
 
+/* کلیدهایِ محتوایِ منتشرشده (فاز ۲): پنل با PUT در D1 می‌نویسد، سایت از GET می‌خواند */
+const CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders'];
+
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; /* بدونِ I,L,O,0,1 */
 
 function cors(origin) {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGINS.indexOf(origin) !== -1 ? origin : ALLOWED_ORIGINS[0],
-    'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PATCH,PUT,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization',
     'Access-Control-Max-Age': '86400'
   };
@@ -160,11 +163,40 @@ export default {
         return json({ ok: true, status: 'sent' }, 200, origin);
       }
 
+      /* ---------- محتوا (فاز ۲): خواندنِ عمومی؛ ۴۰۴ یعنی هنوز منتشر نشده و سایت به فایلِ ریپو برمی‌گردد ---------- */
+      const mContent = path.match(/^\/api\/content\/([a-z]+)$/);
+      if (mContent && request.method === 'GET') {
+        if (CONTENT_KEYS.indexOf(mContent[1]) === -1) return json({ error: 'کلیدِ محتوا نامعتبر است' }, 400, origin);
+        const row = await env.DB.prepare('SELECT json, updated_at FROM content WHERE key=?1').bind(mContent[1]).first();
+        if (!row) return json({ error: 'محتوایی با این کلید منتشر نشده' }, 404, origin);
+        return json({ ok: true, key: mContent[1], updated: row.updated_at, data: JSON.parse(row.json) }, 200, origin);
+      }
+
       /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
       const auth = request.headers.get('Authorization') || '';
       const isAdmin = auth === 'Bearer ' + env.ADMIN_TOKEN;
       if (path.startsWith('/api/admin/')) {
         if (!isAdmin) return json({ error: 'دسترسی نداری' }, 401, origin);
+
+        /* ---------- محتوا (فاز ۲): نوشتنِ پنل در D1 ---------- */
+        if (path === '/api/admin/content' && request.method === 'GET') {
+          const { results } = await env.DB.prepare('SELECT key, updated_at FROM content ORDER BY key').all();
+          return json({ content: results || [] }, 200, origin);
+        }
+
+        const mContentPut = path.match(/^\/api\/admin\/content\/([a-z]+)$/);
+        if (mContentPut && request.method === 'PUT') {
+          if (CONTENT_KEYS.indexOf(mContentPut[1]) === -1) return json({ error: 'کلیدِ محتوا نامعتبر است' }, 400, origin);
+          const body = await request.json().catch(() => null);
+          if (!body || body.data === undefined) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+          const text = JSON.stringify(body.data);
+          if (text.length > 2000000) return json({ error: 'حجمِ محتوا زیاد است' }, 413, origin);
+          const now = Date.now();
+          await env.DB.prepare(
+            'INSERT INTO content (key,json,updated_at) VALUES (?1,?2,?3) ON CONFLICT(key) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at'
+          ).bind(mContentPut[1], text, now).run();
+          return json({ ok: true, key: mContentPut[1], updated: now }, 200, origin);
+        }
 
         if (path === '/api/admin/orders' && request.method === 'GET') {
           const st = url.searchParams.get('status');

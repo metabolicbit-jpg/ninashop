@@ -34,3 +34,11 @@ CREATE TABLE IF NOT EXISTS stock_ledger (
   at         INTEGER NOT NULL,
   PRIMARY KEY (product_id, order_code)
 );
+
+-- محتوایِ منتشرشده (فاز ۲): محصولات، تنظیمات، پست‌ها و … به‌صورتِ JSON.
+-- پنل با PUT /api/admin/content/{key} می‌نویسد؛ سایت از GET /api/content/{key} می‌خواند.
+CREATE TABLE IF NOT EXISTS content (
+  key        TEXT PRIMARY KEY,
+  json       TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
