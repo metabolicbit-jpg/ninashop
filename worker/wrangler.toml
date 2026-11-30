@@ -2,6 +2,12 @@ name = "banooi"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# دامنهٔ API: با هر deploy، خودکار ساخته/ترمیم می‌شود تا اتصالِ
+# api.banooi.ir به Worker دیگر به رکوردهایِ DNSِ داشبورد وابسته نماند.
+routes = [
+  { pattern = "api.banooi.ir/*", zone_name = "banooi.ir" }
+]
+
 # دیتابیسِ D1 — بعد از ساختِ دیتابیس در داشبورد، شناسه‌اش را
 # جایِ PLACEHOLDER بگذار (قدمِ ۳ راهنما). نامِ binding حتماً DB بماند.
 [[d1_databases]]
