@@ -802,7 +802,7 @@
           });
       }
     }
-    msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '». برای رسیدنِ به مشتری، «انتشار» را بزن.', true);
+    msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '». مشتری همان را در صفحهٔ پرداخت می‌بیند (منبعِ حقیقت D1 است).', true);
   }
 
   function renderOrders() {
@@ -1464,6 +1464,12 @@
     renderDirty();
     renderLog();
     bind();
+    /* هم‌گام‌سازیِ خودکار: پنل همیشه تقریباً زنده است؛ دکمه فقط برای فورِ دستی مانده.
+       هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود. */
+    setInterval(function () { syncOrders(true); }, 30000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) syncOrders(true);
+    });
   }
 
   if (document.readyState === 'loading') {

@@ -17,8 +17,12 @@ function mkStmt(sql, args) {
   return {
     run: async () => { calls.push({ sql: sql.split(' ').slice(0, 3).join(' '), args: args || [] }); return { success: true }; },
     all: async () => ({ results: [] }),
-    first: async () => null,
-    bind(...a) { return mkStmt(sql, a); }
+    first: async () => globalThis.__firstRow || null,
+    bind(...a) {
+      /* مثل D1 واقعی: bind بدونِ this می‌شکند */
+      if (this === undefined || this === null) throw new Error('bind بدونِ this صدا زده شد');
+      return mkStmt(sql, a);
+    }
   };
 }
 const db = { prepare(sql) { return mkStmt(sql); } };
@@ -65,6 +69,20 @@ check('admin بدونِ توکن → 401', r3.status === 401, String(r3.status))
 /* ۴: پنلِ مدیر با توکن → فهرست */
 const r4 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/orders', { headers: { Authorization: 'Bearer test-token' } }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 check('admin با توکن → 200', r4.status === 200, String(r4.status));
+
+/* ۵: PATCH وضعیت (اعمالِ مدیر) */
+calls.length = 0;
+globalThis.__firstRow = { status: 'sent', stock_done: 0, items: '[{"id":"short-naz","qty":1}]' };
+const r5 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/orders/N-XB8NXFA', {
+  method: 'PATCH', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ status: 'paid' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j5 = await r5.json();
+check('PATCH وضعیت → 200', r5.status === 200, JSON.stringify(j5));
+const upd = calls.filter(c => c.sql.startsWith('UPDATE'));
+check('UPDATE orders اجرا شد', upd.length > 0);
+check('ترتیبِ bind درست است (کد، وضعیت)', upd.length && upd[upd.length - 1].args[0] === 'N-XB8NXFA' && upd[upd.length - 1].args[1] === 'paid', JSON.stringify(upd));
+globalThis.__firstRow = null;
 
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');

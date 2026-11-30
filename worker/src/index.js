@@ -208,7 +208,7 @@ export default {
             }
           }
           await env.DB.prepare('UPDATE orders SET ' + sets.join(',') + ' WHERE code=?1')
-            .bind.apply(null, [mAdmin[1]].concat(vals)).run();
+            .bind(mAdmin[1], ...vals).run();
           return json({ ok: true, status: status, stockDone: !!stockDone }, 200, origin);
         }
       }
