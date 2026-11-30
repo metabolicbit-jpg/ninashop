@@ -105,10 +105,13 @@ self.addEventListener('fetch', function (e) {
         return caches.match(req).then(function (hit) {
           if (hit) return hit;
           if (isNav) {
-            /* صفحهٔ درست را حتی بدونِ پارامترِ آدرس (مثل ?id=...) از کش پیدا کن؛
-               صفحهٔ اصلی فقط آخرین پناه است، نه جایِ هر صفحهٔ دیگر */
+            /* صفحهٔ درست را حتی بدونِ پارامترِ آدرس (مثل ?id=...) از کش پیدا کن */
             return caches.match(req, { ignoreSearch: true }).then(function (hit2) {
-              return hit2 || caches.match('./');
+              if (hit2) return hit2;
+              /* صفحهٔ اصلی فقط جوابِ خودش است؛ هرگز محتوایِ هوم را جایِ
+                 صفحهٔ دیگر نشان نده — خطایِ شبکه صادق‌تر از صفحهٔ اشتباه است */
+              if (url.pathname === '/' || url.pathname === '/index.html') return caches.match('./');
+              return Response.error();
             });
           }
           return res || Response.error();
