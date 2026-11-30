@@ -90,7 +90,11 @@ self.addEventListener('fetch', function (e) {
            به‌جایِ شبکه پس ندهد؛ صفحات (navigate) رویِ اینترنتِ موبایلِ ایران
            ۸ ثانیه فرصت دارند، بقیهٔ کد ۲.۵ ثانیه */
         var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, isData ? 6000 : (isNav ? 8000 : 2500));
-        fetch(req, { cache: isData ? 'no-cache' : 'default' }).then(function (res) {
+        /* نکتهٔ مهم: درخواستِ ناوبریِ مرورگر redirect mode اش manual است؛ اگر
+           همان request را بفرستیم، ریدایرکت‌هایِ کلودفلر (مثل product.html → product)
+           جوابِ خالیِ opaqueredirect می‌دهند (status 0) و صفحهٔ اشتباه یا خطا می‌آید.
+           برای صفحات از URL تازه می‌رویم تا ریدایرکت دنبال شود و جوابِ واقعی برسد. */
+        fetch(isNav ? req.url : req, { cache: isData ? 'no-cache' : 'default' }).then(function (res) {
           if (!settled) { settled = true; clearTimeout(timer); resolve(res); }
         }).catch(function () {
           if (!settled) { settled = true; clearTimeout(timer); resolve(null); }
