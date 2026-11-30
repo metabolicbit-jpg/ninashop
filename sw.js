@@ -101,6 +101,16 @@ self.addEventListener('fetch', function (e) {
         });
       }).then(function (res) {
         if (res && res.ok) {
+          /* مرورگر جوابِ «ریدایرکت‌شده» را برایِ ناوبری قبول نمی‌کند (ERR_FAILED).
+             ریدایرکت‌هایِ clean-URL کلودفلر (product.html → product) همین‌طور می‌آیند؛
+             پس آدرسِ نهایی را خودمان مستقیم می‌گیریم تا جوابِ بدونِ ریدایرکت باشد. */
+          if (isNav && res.redirected) {
+            return fetch(res.url, { cache: 'default' }).then(function (r2) {
+              if (r2 && r2.ok && !r2.redirected) return r2;
+              /* آخرین راه: ریدایرکتِ استاندارد؛ مرورگر خودش دنبالِ آدرسِ نهایی می‌رود */
+              return Response.redirect(res.url, 302);
+            }).catch(function () { return Response.redirect(res.url, 302); });
+          }
           var copy = res.clone();
           caches.open(CACHE).then(function (c) { c.put(req, copy); });
           return res;
