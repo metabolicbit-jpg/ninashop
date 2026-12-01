@@ -21,5 +21,28 @@
       "shippingFee": 0,
       "note": "ساعت پاسخگویی 8 تا 9 شب"
     }
-  }
+  },
+  "banners": [
+    {
+      "title": "لوازم آرایشی ایرانی",
+      "sub": "رژلب",
+      "link": "",
+      "image": "assets/banners/banner-1.png",
+      "imgVer": 1796154853835
+    },
+    {
+      "title": "",
+      "sub": "",
+      "link": "",
+      "image": "",
+      "imgVer": ""
+    },
+    {
+      "title": "",
+      "sub": "",
+      "link": "",
+      "image": "",
+      "imgVer": ""
+    }
+  ]
 }
