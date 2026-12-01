@@ -160,6 +160,29 @@
     }).join('');
   }
 
+  /* ---------- کاورِ دسته‌ها زیرِ اسلایدرِ هوم ---------- */
+  function renderCatCovers() {
+    var box = document.getElementById('catCovers');
+    if (!box) return;
+    R.fetchJSON('data/categories.json').then(function (cats) {
+      var list = (cats || []).filter(function (c) { return c && c.name; });
+      if (!list.length) {
+        products.forEach(function (p) {
+          if (p.status !== 'hidden' && p.category &&
+              !list.some(function (x) { return x.name === p.category; })) list.push({ name: p.category });
+        });
+      }
+      box.innerHTML = list.map(function (c) {
+        var first = products.filter(function (p) {
+          return p.status !== 'hidden' && p.category === c.name;
+        })[0];
+        var inner = first ? coverInner(first) : '<div class="cover">' + R.icon('heart') + '</div>';
+        return '<a class="cat-cover" href="category.html?id=' + encodeURIComponent(c.name) + '" aria-label="دستهٔ ' + R.esc(c.name) + '">' +
+          inner + '<span>' + R.esc(c.name) + '</span></a>';
+      }).join('');
+    }).catch(function () {});
+  }
+
   /* ---------- صفحهٔ دسته (category.html) ---------- */
   function renderCategoryPage() {
     var grid = document.getElementById('catGrid');
@@ -591,6 +614,7 @@
     Promise.all([siteP, prodP, testP]).then(function () {
       renderSite();
       renderFootCats();
+      renderCatCovers();
       if (document.getElementById('catGrid')) {
         renderCategoryPage();
       } else if (document.getElementById('wishGrid')) {
