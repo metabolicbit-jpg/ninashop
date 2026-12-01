@@ -33,9 +33,60 @@
       color: var(--ink-soft, #777);
     }
     .acc-subtab.active {
-      background: var(--brand, #b04a6a); border-color: var(--brand, #b04a6a);
-      color: #fff; font-weight: 700;
+      background: var(--accent, #e56a92); border-color: var(--accent, #e56a92);
+      color: var(--accent-ink, #fff); font-weight: 700;
     }
+    /* ---------- ظاهرِ حرفه‌ایِ پنل (الگویِ اپ‌هایِ فروشگاهی، تمِ بانویی) ---------- */
+    .panel-card h3 .ic { color: var(--accent); }
+    .acc-hero { display: flex; align-items: center; gap: 12px; margin: 2px 0 16px; }
+    .acc-hero-mark {
+      width: 52px; height: 52px; border-radius: 16px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--accent), var(--hero-c));
+      display: grid; place-items: center; color: var(--accent-ink);
+      box-shadow: var(--shadow-1);
+    }
+    .acc-hero-mark .ic { width: 26px; height: 26px; }
+    .acc-hero h2 { font-size: 1.3rem; line-height: 1.5; margin: 0; }
+    .acc-hero p { color: var(--muted); font-size: .84rem; margin: 0; line-height: 1.7; }
+    .acc-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .acc-date-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--r);
+      padding: 10px 14px; box-shadow: var(--shadow-1);
+      display: flex; align-items: center; gap: 10px; min-width: 0;
+    }
+    .acc-date-card .ic { color: var(--accent); flex-shrink: 0; }
+    .acc-date-card b { font-size: .92rem; display: block; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .acc-date-card .hint { font-size: .7rem; }
+    .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 640px) { .stat-grid { grid-template-columns: repeat(4, 1fr); } }
+    .stat-tile {
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-s);
+      padding: 10px 12px; display: flex; gap: 10px; align-items: center; min-width: 0;
+    }
+    .stat-bubble {
+      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+      color: var(--accent);
+    }
+    .stat-bubble .ic { width: 19px; height: 19px; }
+    .stat-tile .lbl { font-size: .72rem; color: var(--muted); line-height: 1.6; }
+    .stat-tile .val { font-size: .98rem; font-weight: 800; line-height: 1.6; white-space: nowrap; }
+    .stat-tile .val small { font-size: .68rem; font-weight: 400; color: var(--muted); }
+    .stat-tile .sub { font-size: .68rem; color: var(--muted); line-height: 1.6; }
+    .sub.up { color: #2e9e6b; }
+    .sub.down { color: #e8536f; }
+    .chart-toggle {
+      display: inline-flex; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 999px; padding: 3px; gap: 2px;
+    }
+    .chart-toggle button {
+      border: 0; background: none; padding: 5px 16px; border-radius: 999px;
+      font: inherit; font-size: .8rem; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .chart-toggle button.active { background: var(--accent); color: var(--accent-ink); }
+    .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: .75rem; color: var(--muted); }
+    .chart-legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-left: 5px; }
   </style>
 </head>
 <body class="admin-body">
@@ -249,13 +300,43 @@
         </div>
       </section>
 
-      <!-- حسابداری -->
+      <!-- حسابداری — چیدمانِ تازه به سبکِ اپ‌هایِ فروشگاهی (پیشخوان): عنوانِ بزرگ،
+           کارت‌هایِ تاریخ، خلاصهٔ امروز، نمودارِ خطی با کلیدِ هفتگی/ماهانه، و زیرِ تب‌ها -->
       <section class="admin-pane" id="pane-accounting">
-        <div class="panel-card">
-          <h3><i data-ic="clock"></i> خلاصهٔ امروز</h3>
-          <div id="acc-today" style="display:flex;gap:8px;flex-wrap:wrap"></div>
-          <p class="hint" style="margin-top:8px">این صفحه هر یک دقیقه خودش به‌روز می‌شود؛ دکمهٔ «به‌روزرسانی» برایِ وقتی است که عجله داری.</p>
+        <div class="acc-hero">
+          <div class="acc-hero-mark"><i data-ic="wallet"></i></div>
+          <div>
+            <h2>حسابداری</h2>
+            <p>نمایِ مالیِ فروشگاه — هر ۶۰ ثانیه خودش به‌روز می‌شود</p>
+          </div>
         </div>
+        <div class="acc-dates">
+          <div class="acc-date-card"><i data-ic="sparkles"></i><div style="min-width:0"><div class="hint" style="margin:0">تاریخِ امروز</div><b id="acc-date-j">—</b></div></div>
+          <div class="acc-date-card"><i data-ic="clock"></i><div style="min-width:0"><div class="hint" style="margin:0">میلادی</div><b id="acc-date-g" dir="ltr">—</b></div></div>
+        </div>
+
+        <div class="panel-card">
+          <h3><i data-ic="bag"></i> خلاصهٔ امروز</h3>
+          <div id="acc-today" class="stat-grid"></div>
+        </div>
+
+        <div class="panel-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <h3 style="margin:0"><i data-ic="rotate"></i> نمودارِ فروش</h3>
+            <div class="chart-toggle" id="acc-chart-toggle" role="tablist">
+              <button type="button" class="active" data-chartmode="week">هفتگی</button>
+              <button type="button" data-chartmode="month">ماهانه</button>
+            </div>
+          </div>
+          <div id="acc-chart"><p class="hint">در حالِ خواندن…</p></div>
+          <div id="acc-mini" class="stat-grid" style="margin-top:14px"></div>
+          <div class="field-row" style="margin-top:14px">
+            <button class="btn btn-primary btn-sm" id="syncAccounting"><i data-ic="rotate"></i> به‌روزرسانی</button>
+            <button class="btn btn-sm" id="salesCsv"><i data-ic="download"></i> خروجیِ فروش (CSV)</button>
+          </div>
+          <p class="hint" id="acc-msg" style="display:none"></p>
+        </div>
+
         <div class="acc-subtabs" role="tablist">
           <button class="acc-subtab active" data-accsub="sales">فروش</button>
           <button class="acc-subtab" data-accsub="expenses">هزینه و سود</button>
@@ -264,23 +345,15 @@
         <div id="acc-sec-sales">
         <div class="panel-card">
           <h3><i data-ic="bag"></i> فروشِ تأییدشده</h3>
-          <div class="field-row">
-            <button class="btn btn-primary btn-sm" id="syncAccounting"><i data-ic="rotate"></i> به‌روزرسانی</button>
-            <button class="btn btn-sm" id="salesCsv"><i data-ic="download"></i> خروجیِ فروش (CSV)</button>
-          </div>
-          <p class="hint" id="acc-msg" style="display:none"></p>
-          <div id="acc-cards" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"></div>
-          <h4>۱۴ روزِ اخیر</h4>
-          <div id="acc-days" style="margin:8px 0 16px"></div>
-          <h4>ماهانه (۶ ماهِ اخیر)</h4>
-          <div id="acc-months" style="margin:8px 0"></div>
+          <div id="acc-cards" class="stat-grid" style="margin:4px 0 12px"></div>
+          <p class="hint" style="margin:0">مبالغِ سفارش‌هایی که پرداختشان تأیید شده است (۹۰ روزِ اخیر).</p>
         </div>
         </div>
         <div id="acc-sec-expenses" style="display:none">
         <div class="panel-card">
           <h3><i data-ic="wallet"></i> هزینه‌ها و سود</h3>
           <p class="hint">هزینه‌هایِ فروشگاه (خریدِ جنس، پست، بسته‌بندی و…) را ثبت کن؛ سودِ ناخالص = فروشِ تأییدشدهٔ ۹۰ روز منهای هزینه‌ها. هزینه‌ها فقط در دیتابیسِ مدیر می‌ماند و هرگز به سایتِ عمومی نمی‌رود.</p>
-          <div id="acc-profit" style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"></div>
+          <div id="acc-profit" class="stat-grid" style="margin:10px 0"></div>
           <div class="field-row">
             <input id="exp-label" placeholder="عنوانِ هزینه (مثلاً خریدِ جنس)" style="flex:2;min-width:150px">
             <input id="exp-amount" type="number" inputmode="numeric" placeholder="مبلغ (تومان)" style="flex:1;min-width:120px" dir="ltr">
@@ -443,7 +516,7 @@
   <script src="../js/icons.js" defer></script>
   <script src="../js/payments.js" defer></script>
   <script src="../js/api.js" defer></script>
-  <script src="admin.js?v=3" defer></script>
+  <script src="admin.js?v=4" defer></script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

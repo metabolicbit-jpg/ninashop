@@ -1,0 +1,116 @@
+# تستِ مرورگریِ ظاهرِ تازهٔ حسابداری: صفحهٔ پنل را با دادهٔ ساختگی رندر می‌کند
+import json, threading, functools, sys
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = str(Path(__file__).resolve().parent)
+os_cwd = str(ROOT)
+
+class H(SimpleHTTPRequestHandler):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, directory=os_cwd, **kw)
+    def log_message(self, *a):
+        pass
+
+srv = HTTPServer(('127.0.0.1', 8971), H)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+now = __import__('time').time() * 1000
+D = 86400000
+fake = {
+    'ok': True,
+    'paid': [
+        {'code': 'N-A1', 'amount': 186055, 'paidAt': now - 2 * 3600e3},
+        {'code': 'N-A2', 'amount': 245000, 'paidAt': now - D - 3600e3},
+        {'code': 'N-A3', 'amount': 99000, 'paidAt': now - 3 * D},
+        {'code': 'N-A4', 'amount': 320000, 'paidAt': now - 9 * D},
+        {'code': 'N-A5', 'amount': 150000, 'paidAt': now - 40 * D},
+        {'code': 'N-A6', 'amount': 500000, 'paidAt': now - 70 * D},
+    ],
+    'stock': [{'id': 'x', 'qty': 3}],
+    'counts': {},
+    'expenses': [{'label': 'خریدِ جنس', 'amount': 500000, 'at': now - 5 * D}],
+}
+
+pass_n = fail_n = 0
+def check(name, cond, extra=''):
+    global pass_n, fail_n
+    if cond:
+        pass_n += 1
+        print('  ✓ ' + name)
+    else:
+        fail_n += 1
+        print('  ✗ ' + name + (' — ' + str(extra) if extra else ''))
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    errors = []
+    page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
+    page.on('console', lambda m: errors.append('console: ' + m.text)
+            if m.type == 'error' and 'Failed to load resource' not in m.text else None)
+    # («Failed to load resource» فقط قطعِ شبکهٔ سندباکس است، نه خطایِ کد)
+
+    page.add_init_script(f"""
+      localStorage.setItem('nina_v1_admin_token', 'test-token');
+      localStorage.setItem('nina_v1_gh_token', 'test-gh');
+      localStorage.setItem('nina_v1_gh_user', 'u');
+      localStorage.setItem('nina_v1_gh_repo', 'r');
+      window.__accFake = {json.dumps(fake, ensure_ascii=False)};
+    """)
+    page.goto('http://127.0.0.1:8971/admin/index.html')
+    page.wait_for_timeout(600)
+    # پلِ API را بعد از بارگذاری رونویسی می‌کنیم (js/api.js خودش window.NinaAPI را می‌سازد)
+    page.evaluate("""
+      window.NinaAPI = Object.assign(window.NinaAPI || {}, {
+        adminAccounting: () => Promise.resolve(window.__accFake)
+      });
+    """)
+
+    # برو به تبِ حسابداری از نوارِ پایین
+    page.click('.bottom-nav a[data-pane="accounting"]')
+    page.wait_for_timeout(800)
+
+    check('بدونِ خطایِ جاوااسکریپت', not errors, ' | '.join(errors[:3]))
+    check('عنوانِ بزرگِ حسابداری هست', page.locator('.acc-hero h2').text_content() == 'حسابداری')
+    check('کارتِ تاریخِ شمسی پر شد', '۱۴۰۵' in (page.locator('#acc-date-j').text_content() or ''), page.locator('#acc-date-j').text_content())
+    check('کارتِ تاریخِ میلادی پر شد', '/' in (page.locator('#acc-date-g').text_content() or ''), page.locator('#acc-date-g').text_content())
+    check('خلاصهٔ امروز: ۴ کاشی', page.locator('#acc-today .stat-tile').count() == 4)
+    check('نمودارِ SVG رندر شد', page.locator('#acc-chart svg').count() == 1)
+    check('راهنمایِ دو خط (این هفته/هفتهٔ قبل)', 'هفتهٔ قبل' in page.locator('#acc-chart .chart-legend').text_content())
+    check('کاشیِ فروشِ امروز با مقایسهٔ دیروز', 'دیروز' in page.locator('#acc-mini .stat-tile').first.text_content(), page.locator('#acc-mini .stat-tile').first.text_content())
+    check('کارت‌هایِ بازه‌ای: ۴ کاشی', page.locator('#acc-cards .stat-tile').count() == 4)
+
+    # کلیدِ ماهانه
+    page.click('#acc-chart-toggle button[data-chartmode="month"]')
+    page.wait_for_timeout(300)
+    check('حالتِ ماهانه هم SVG داد', page.locator('#acc-chart svg').count() == 1)
+    check('برچسبِ ماهانه', '۶ ماه' in page.locator('#acc-chart .chart-legend').text_content())
+
+    # زیرِ تبِ هزینه و سود
+    page.click('.acc-subtab[data-accsub="expenses"]')
+    page.wait_for_timeout(200)
+    check('کاشی‌هایِ سود: ۳ کاشی', page.locator('#acc-profit .stat-tile').count() == 3)
+    check('سودِ ناخالص = ۱٬۵۰۰٬۰۵۵−۵۰۰٬۰۰۰', '۱٬۰۰۰٬۰۵۵' in page.locator('#acc-profit').text_content(), page.locator('#acc-profit').text_content())
+
+    # زیرِ تبِ انبار
+    page.click('.acc-subtab[data-accsub="stock"]')
+    page.wait_for_timeout(200)
+    check('جدولِ انبار رندر شد', page.locator('#acc-stock table').count() == 1)
+
+    # اسکرولِ افقی نباشد (باگِ قبلی)
+    scroll_w = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    check('بدونِ اسکرولِ افقی', scroll_w <= 0, 'اضافه: ' + str(scroll_w) + 'px')
+
+    # حالتِ شب هم تست شود
+    page.click('.theme-btn')
+    page.wait_for_timeout(400)
+    check('حالتِ شب: نمودار همچنان هست', page.locator('#acc-chart svg').count() == 1)
+    check('حالتِ شب: بدونِ خطا', not errors, ' | '.join(errors[:3]))
+
+    page.screenshot(path='/home/thaura/acc-night.png', full_page=True)
+
+print(('همه‌چیز سبز است' if not fail_n else str(fail_n) + ' شکست'))
+srv.shutdown()
+sys.exit(1 if fail_n else 0)

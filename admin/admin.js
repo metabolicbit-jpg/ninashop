@@ -764,62 +764,166 @@
     }).catch(function (e) { say('نشد: ' + e.message, false); });
   }
 
+  /* ---------- ظاهرِ تازه: کاشیِ آمار، نمودارِ خطیِ SVG و تاریخ‌ها (الگویِ اپِ پیشخوان) ---------- */
+  var accLast = null;         /* آخرین دادهٔ حسابداری — برایِ تغییرِ حالتِ نمودار بدونِ دوباره‌خوانی */
+  var accChartMode = 'week';  /* «week» یا «month» */
+
+  /* کاشیِ آمار با حبابِ آیکن‌دار — رنگش از تمِ بانویی می‌آید (روز و شب هر دو درست) */
+  function statTile(icon, label, valueHtml, sub, subClass) {
+    return '<div class="stat-tile"><div class="stat-bubble"><i data-ic="' + icon + '"></i></div>' +
+      '<div style="min-width:0"><div class="lbl">' + label + '</div>' +
+      '<div class="val">' + valueHtml + '</div>' +
+      (sub ? '<div class="sub' + (subClass ? ' ' + subClass : '') + '">' + sub + '</div>' : '') +
+      '</div></div>';
+  }
+
+  /* عددِ فشرده برایِ محورِ عمودیِ نمودار: ۱۲٫۵ م / ۸۰۰ ه / ۷۵۰ */
+  function faCompact(v) {
+    if (v >= 1e6) return R.fa(String(Math.round(v / 1e5) / 10)).replace('.', '٫') + ' م';
+    if (v >= 1e3) return R.faG(Math.round(v / 1e3)) + ' ه';
+    return R.faG(Math.round(v));
+  }
+
+  /* بزرگ‌ترین عددِ «خوش‌قیما» برایِ محورِ عمودی: ۱ / ۲ / ۲٫۵ / ۵ × ۱۰^k */
+  function niceMax(v) {
+    if (!(v > 0)) return 1;
+    var p = Math.pow(10, Math.floor(Math.log(v) / Math.log(10)));
+    var n = v / p;
+    var m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    return m * p;
+  }
+
+  /* نمودارِ خطیِ SVG بدونِ هیچ کتابخانه‌ای — مثلِ اپِ پیشخوان، با محورِ Y و برچسبِ روزها */
+  function lineChartSVG(series, xLabels, W, H) {
+    var padL = 48, padR = 10, padT = 12, padB = 24;
+    var maxV = 1;
+    series.forEach(function (s) { s.points.forEach(function (p) { if (p.v > maxV) maxV = p.v; }); });
+    maxV = niceMax(maxV);
+    var iw = W - padL - padR, ih = H - padT - padB;
+    function X(i, n) { return n <= 1 ? padL + iw / 2 : padL + i * iw / (n - 1); }
+    function Y(v) { return padT + ih - (v / maxV) * ih; }
+    var o = '';
+    for (var g = 0; g <= 3; g++) {
+      var gv = maxV * g / 3, gy = Y(gv);
+      o += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>';
+      o += '<text x="' + (padL - 6) + '" y="' + (gy + 3).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--muted)">' + faCompact(gv) + '</text>';
+    }
+    xLabels.forEach(function (lb, i) {
+      o += '<text x="' + X(i, xLabels.length).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle" font-size="9" fill="var(--muted)">' + lb + '</text>';
+    });
+    series.forEach(function (s) {
+      var pts = s.points.map(function (p, i) { return X(i, s.points.length).toFixed(1) + ',' + Y(p.v).toFixed(1); }).join(' ');
+      o += '<polyline points="' + pts + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"' +
+        (s.dash ? ' stroke-dasharray="5 4" opacity=".5"' : '') + '/>';
+      if (!s.dash) s.points.forEach(function (p, i) {
+        o += '<circle cx="' + X(i, s.points.length).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="3.2" fill="' + s.color + '"><title>' + R.esc(p.t) + '</title></circle>';
+      });
+    });
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block" role="img">' + o + '</svg>';
+  }
+
+  /* جمعِ فروشِ یک روزِ تقویمی */
+  function daySum(paid, d) {
+    return accSum(paid, d.getTime(), d.getTime() + 86400000).sum;
+  }
+
+  function renderChart() {
+    var box = document.getElementById('acc-chart');
+    if (!box || !accLast) return;
+    var paid = accLast.paid || [];
+    var legend = '';
+    if (accChartMode === 'month') {
+      var months = [], labels = [];
+      var cur = new Date(); cur.setDate(1); cur.setHours(0, 0, 0, 0);
+      for (var k = 5; k >= 0; k--) {
+        var d0 = new Date(cur); d0.setMonth(d0.getMonth() - k);
+        var d1 = new Date(d0); d1.setMonth(d1.getMonth() + 1);
+        months.push({ v: accSum(paid, d0.getTime(), d1.getTime()).sum, t: d0.toLocaleDateString('fa-IR', { month: 'long', year: 'numeric' }) + ': ' + R.faG(accSum(paid, d0.getTime(), d1.getTime()).sum) + ' تومان' });
+        labels.push(d0.toLocaleDateString('fa-IR', { month: 'short' }));
+      }
+      box.innerHTML = lineChartSVG([{ color: 'var(--accent)', points: months }], labels, 340, 170) +
+        '<div class="chart-legend"><span><i style="background:var(--accent)"></i>۶ ماهِ اخیر</span></div>';
+    } else {
+      var tw = [], pw = [], labels2 = [];
+      for (var i = 6; i >= 0; i--) {
+        var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+        tw.push({ v: daySum(paid, d), t: d.toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }) + ': ' + R.faG(daySum(paid, d)) + ' تومان' });
+        labels2.push(d.toLocaleDateString('fa-IR', { day: 'numeric' }));
+      }
+      for (var q = 13; q >= 7; q--) {
+        var d2 = new Date(); d2.setHours(0, 0, 0, 0); d2.setDate(d2.getDate() - q);
+        pw.push({ v: daySum(paid, d2), t: d2.toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }) + ': ' + R.faG(daySum(paid, d2)) + ' تومان' });
+      }
+      box.innerHTML = lineChartSVG([
+        { color: 'var(--accent)', points: tw },
+        { color: 'var(--muted)', dash: true, points: pw }
+      ], labels2, 340, 170) +
+        '<div class="chart-legend"><span><i style="background:var(--accent)"></i>این هفته</span>' +
+        '<span><i style="background:var(--muted);opacity:.5"></i>هفتهٔ قبل</span></div>';
+    }
+  }
+
+  /* دو کاشیِ «فروشِ امروز» و «فروشِ دیروز» با درصدِ تغییر — مثلِ اپِ پیشخوان */
+  function renderMini() {
+    var box = document.getElementById('acc-mini');
+    if (!box || !accLast) return;
+    var paid = accLast.paid || [];
+    var t = new Date(); t.setHours(0, 0, 0, 0);
+    var today = daySum(paid, t);
+    var yd = new Date(t); yd.setDate(yd.getDate() - 1);
+    var yest = daySum(paid, yd);
+    var delta = yest ? Math.round((today - yest) / yest * 100) : null;
+    var dSub, dCls = '';
+    if (delta === null) { dSub = today ? 'اولین فروشِ امروز' : 'هنوز فروشی ثبت نشده'; }
+    else if (delta > 0) { dSub = '↑ ' + R.fa(delta) + '٪ بیشتر از دیروز'; dCls = 'up'; }
+    else if (delta < 0) { dSub = '↓ ' + R.fa(-delta) + '٪ کمتر از دیروز'; dCls = 'down'; }
+    else { dSub = 'هم‌قیمتِ دیروز'; }
+    box.innerHTML =
+      statTile('wallet', 'فروشِ امروز', R.faG(today) + ' <small>تومان</small>', dSub, dCls) +
+      statTile('clock', 'فروشِ دیروز', R.faG(yest) + ' <small>تومان</small>', yest ? '' : 'هنوز فروشی ثبت نشده');
+  }
+
+  /* دو کارتِ تاریخِ بالای صفحه: شمسیِ کامل + میلادی */
+  function paintAccDates() {
+    var d = new Date();
+    var j = document.getElementById('acc-date-j'), g = document.getElementById('acc-date-g');
+    if (j) j.textContent = d.toLocaleDateString('fa-IR', { day: 'numeric', month: 'long', year: 'numeric' });
+    if (g) g.textContent = d.toLocaleDateString('en-GB'); /* مثلِ 01/12/2026 */
+  }
+
   function renderAccounting(j) {
+    accLast = j;
+    paintAccDates();
     var paid = j.paid || [];
     var now = Date.now();
     var dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    var t0 = dayStart.getTime(), t1 = t0 + 86400000;
+
+    /* خلاصهٔ امروز: چهار کاشیِ آیکن‌دار (فروش، سفارش، هزینه، سودِ از ساعتِ ۰ امروز) */
+    var todaySum = accSum(paid, t0, t1);
+    var expToday = (j.expenses || []).filter(function (e) { return e.at >= t0 && e.at < t1; })
+      .reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
+    var todayProfit = todaySum.sum - expToday;
+    document.getElementById('acc-today').innerHTML =
+      statTile('wallet', 'فروشِ امروز', R.faG(todaySum.sum) + ' <small>تومان</small>') +
+      statTile('box', 'سفارشِ امروز', R.fa(todaySum.n) + ' <small>سفارش</small>') +
+      statTile('truck', 'هزینهٔ امروز', R.faG(expToday) + ' <small>تومان</small>') +
+      statTile('gem', 'سودِ امروز', R.faG(todayProfit) + ' <small>تومان</small>',
+        todayProfit < 0 ? 'سودِ منفی' : '', todayProfit < 0 ? 'down' : '');
+
+    /* کارت‌هایِ بازه‌ای: امروز / ۷ روز / ۳۰ روز / کلِ ۹۰ روز */
     var cards = [
-      ['امروز', accSum(paid, dayStart.getTime())],
-      ['۷ روزِ اخیر', accSum(paid, now - 7 * 86400000)],
-      ['۳۰ روزِ اخیر', accSum(paid, now - 30 * 86400000)],
-      ['کلِ ۹۰ روز', accSum(paid, 0)]
+      ['sparkles', 'امروز', accSum(paid, t0)],
+      ['clock', '۷ روزِ اخیر', accSum(paid, now - 7 * 86400000)],
+      ['star', '۳۰ روزِ اخیر', accSum(paid, now - 30 * 86400000)],
+      ['gem', 'کلِ ۹۰ روز', accSum(paid, 0)]
     ];
     document.getElementById('acc-cards').innerHTML = cards.map(function (c) {
-      return '<div style="flex:1;min-width:130px;background:var(--surface,#f5f5f7);border-radius:12px;padding:10px 14px">' +
-        '<div class="hint" style="margin:0">' + c[0] + '</div>' +
-        '<div style="font-size:18px;font-weight:700">' + R.faG(c[1].sum) + ' <span style="font-size:12px;font-weight:400">تومان</span></div>' +
-        '<div class="hint" style="margin:0">' + R.fa(c[1].n) + ' سفارش</div></div>';
+      return statTile(c[0], c[1], R.faG(c[2].sum) + ' <small>تومان</small>', R.fa(c[2].n) + ' سفارش');
     }).join('');
 
-    /* ۱۴ روزِ اخیر: دو ردیفِ ۷تایی که همه در عرضِ صفحه جا می‌شوند
-       (قبلاً ۱۴ ستونِ پهن در یک ردیف بود و صفحه اسکرولِ افقی می‌خورد) */
-    var days = [];
-    for (var i = 13; i >= 0; i--) {
-      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
-      var nxt = d.getTime() + 86400000;
-      days.push({
-        day: d.toLocaleDateString('fa-IR', { day: 'numeric' }),
-        mon: d.toLocaleDateString('fa-IR', { month: 'short' }),
-        s: accSum(paid, d.getTime(), nxt).sum
-      });
-    }
-    var maxD = Math.max.apply(null, days.map(function (x) { return x.s; }).concat([1]));
-    document.getElementById('acc-days').innerHTML =
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end">' +
-      days.map(function (x) {
-        var h = Math.max(4, Math.round(x.s / maxD * 60));
-        return '<div style="flex:1 1 calc((100% - 36px)/7);min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px" title="' + R.esc(x.day) + ' ' + R.esc(x.mon) + ': ' + R.faG(x.s) + ' تومان">' +
-          '<div style="font-size:9px;line-height:1;white-space:nowrap;overflow:hidden;max-width:100%">' + (x.s ? R.faG(x.s) : '') + '</div>' +
-          '<div style="width:72%;max-width:30px;height:' + h + 'px;background:var(--brand,#b04a6a);border-radius:4px 4px 0 0' + (x.s ? '' : ';opacity:.25') + '"></div>' +
-          '<div style="font-size:9px;line-height:1.35;text-align:center;color:var(--ink-soft,#777)"><b style="font-weight:600;color:var(--ink,#222)">' + x.day + '</b><br>' + x.mon + '</div></div>';
-      }).join('') + '</div>';
-
-    /* ۶ ماهِ اخیر با تقویمِ شمسیِ مرورگر */
-    var months = [];
-    var cur = new Date(); cur.setDate(1); cur.setHours(0, 0, 0, 0);
-    for (var k = 5; k >= 0; k--) {
-      var d0 = new Date(cur); d0.setMonth(d0.getMonth() - k);
-      var d1 = new Date(d0); d1.setMonth(d1.getMonth() + 1);
-      months.push({ label: d0.toLocaleDateString('fa-IR', { month: 'long', year: 'numeric' }), s: accSum(paid, d0.getTime(), d1.getTime()).sum });
-    }
-    var maxM = Math.max.apply(null, months.map(function (x) { return x.s; }).concat([1]));
-    document.getElementById('acc-months').innerHTML = months.map(function (x) {
-      return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0">' +
-        '<div class="hint" style="width:90px;margin:0;white-space:nowrap">' + x.label + '</div>' +
-        '<div style="flex:1;background:var(--surface,#f5f5f7);border-radius:6px;height:16px;overflow:hidden">' +
-        '<div style="width:' + Math.round(x.s / maxM * 100) + '%;height:100%;background:var(--brand,#b04a6a);border-radius:6px"></div>' +
-        '</div><div style="width:110px;text-align:left;font-size:13px">' + R.faG(x.s) + '</div></div>';
-    }).join('');
+    renderChart();
+    renderMini();
 
     /* هزینه‌ها و سودِ ناخالص (فروشِ ۹۰ روزِ اخیر منهایِ هزینه‌هایِ ثبت‌شده) */
     accPaid = paid;
@@ -827,36 +931,13 @@
     var sumPaid = accSum(paid, 0).sum;
     var sumExp = accExpenses.reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
     var profit = sumPaid - sumExp;
-    document.getElementById('acc-profit').innerHTML = [
-      ['فروشِ ۹۰ روز', sumPaid],
-      ['هزینه‌ها', sumExp],
-      ['سودِ ناخالص', profit]
-    ].map(function (c) {
-      var col = c[0] === 'سودِ ناخالص' ? (profit >= 0 ? 'var(--ok,#2e9e6b)' : '#e8536f') : 'inherit';
-      return '<div style="flex:1;min-width:110px;background:var(--surface,#f5f5f7);border-radius:12px;padding:10px 14px">' +
-        '<div class="hint" style="margin:0">' + c[0] + '</div>' +
-        '<div style="font-size:17px;font-weight:700;color:' + col + '">' + R.faG(c[1]) + ' <span style="font-size:12px;font-weight:400">تومان</span></div></div>';
-    }).join('');
+    document.getElementById('acc-profit').innerHTML =
+      statTile('wallet', 'فروشِ ۹۰ روز', R.faG(sumPaid) + ' <small>تومان</small>') +
+      statTile('trash', 'هزینه‌ها', R.faG(sumExp) + ' <small>تومان</small>') +
+      statTile('gem', 'سودِ ناخالص', R.faG(profit) + ' <small>تومان</small>',
+        profit >= 0 ? '' : 'زیان', profit >= 0 ? 'up' : 'down');
     renderExpenses();
-
-    /* خلاصهٔ امروز: فروش، سفارش، هزینه و سودِ از ساعتِ ۰ امروز (ساعتِ خودت) */
-    var t0 = new Date(); t0.setHours(0, 0, 0, 0);
-    var t1 = t0.getTime() + 86400000;
-    var todaySum = accSum(paid, t0.getTime(), t1);
-    var expToday = accExpenses.filter(function (e) { return e.at >= t0.getTime() && e.at < t1; })
-      .reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
-    document.getElementById('acc-today').innerHTML = [
-      ['فروشِ امروز', todaySum.sum],
-      ['سفارشِ امروز', todaySum.n],
-      ['هزینهٔ امروز', expToday],
-      ['سودِ امروز', todaySum.sum - expToday]
-    ].map(function (c) {
-      var val = (c[0] === 'سفارشِ امروز') ? R.fa(c[1]) : R.faG(c[1]) + ' <span style="font-size:11px;font-weight:400">تومان</span>';
-      var col = (c[0] === 'سودِ امروز' && c[1] < 0) ? '#e8536f' : 'inherit';
-      return '<div style="flex:1;min-width:calc(50% - 4px);background:var(--surface,#f5f5f7);border-radius:12px;padding:9px 12px">' +
-        '<div class="hint" style="margin:0;font-size:12px">' + c[0] + '</div>' +
-        '<div style="font-size:16px;font-weight:700;color:' + col + '">' + val + '</div></div>';
-    }).join('');
+    R.paintIcons();
 
     /* انبار: همهٔ محصولات با فروخته‌شده و موجودیِ فعلیِ قابلِ ویرایش */
     var stock = j.stock || [];
@@ -1621,6 +1702,16 @@
       });
     });
 
+    /* کلیدِ هفتگی/ماهانهٔ نمودارِ فروش — بدونِ دوباره‌خوانی از سرور */
+    var tog = document.getElementById('acc-chart-toggle');
+    if (tog) tog.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-chartmode]');
+      if (!b) return;
+      accChartMode = b.getAttribute('data-chartmode');
+      tog.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      renderChart();
+    });
+
     /* به‌روزرسانیِ خودکارِ حسابداری هر ۶۰ ثانیه (وقتی تب باز و صفحه دیده می‌شود) */
     var accTimer = setInterval(function () {
       var pane = document.getElementById('pane-accounting');
@@ -1824,6 +1915,7 @@
     R.initTheme();
     R.bindThemeToggle();
     R.paintIcons();
+    paintAccDates(); /* تاریخِ شمسی و میلادیِ بالای تبِ حسابداری، حتی قبل از اولین خواندنِ سرور */
 
     /* اول از همه: پنل یا ورود؟ — هر خطایِ بعدی نباید کاربر را بیرون بیندازد */
     if (loggedIn()) showPanel(); else showLogin();
