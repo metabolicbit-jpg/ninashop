@@ -99,6 +99,17 @@
     </nav>
   </header>
 
+  <!-- جستجو زیرِ هدر -->
+  <div class="search-bar" id="searchBar">
+    <div class="wrap search-wrap">
+      <div class="search-box">
+        <i data-ic="search"></i>
+        <input id="searchInput" type="search" placeholder="جستجو در فروشگاه…" autocomplete="off" aria-label="جستجوی محصولات">
+      </div>
+      <div class="search-drop" id="searchDrop" hidden></div>
+    </div>
+  </div>
+
   <main id="main">
     <!-- قهرمان -->
     <section class="hero" aria-label="معرفی">
@@ -122,21 +133,41 @@
       </div>
     </section>
 
-    <!-- نوارِ اعتماد -->
+    <!-- تخفیف‌دارها: فقط وقتی محصولِ تخفیف‌دار باشد دیده می‌شود -->
+    <section class="section sale-sec" id="saleSec" hidden>
+      <div class="wrap">
+        <div class="section-head reveal">
+          <h2>تخفیف‌دارها</h2>
+          <p>تا پایانِ موجودیت</p>
+          <div class="flourish"><i data-ic="sparkles"></i></div>
+        </div>
+        <div class="grid" id="saleGrid"></div>
+      </div>
+    </section>
+
+    <!-- بنرهایِ رنگیِ دسته‌ها -->
+    <section class="cat-banners" aria-label="دسته‌بندی‌هایِ محبوب">
+      <div class="wrap" id="catBanners"></div>
+    </section>
+
+    <!-- جدیدترین‌ها: ردیفِ افقیِ تازه‌ها -->
+    <section class="section new-sec">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <h2>جدیدترین‌ها</h2>
+          <p>تازه‌هایِ بوتیک</p>
+          <div class="flourish"><i data-ic="sparkles"></i></div>
+        </div>
+        <div class="hrow" id="newRow"></div>
+      </div>
+    </section>
+
+    <!-- نوارِ اعتماد: چیپ‌هایِ کوچک -->
     <section class="trust" aria-label="مزیت‌ها">
-      <div class="wrap trust-grid reveal">
-        <div class="trust-item">
-          <i data-ic="truck"></i>
-          <div><b>ارسالِ سریع</b><span data-site="shipping">ارسال به سراسر ایران، بسته‌بندیِ محرمانه</span></div>
-        </div>
-        <div class="trust-item">
-          <i data-ic="rotate"></i>
-          <div><b>ضمانتِ بازگشت</b><span data-site="guarantee">ضمانتِ بازگشتِ ۷ روزه، بدونِ سؤال</span></div>
-        </div>
-        <div class="trust-item">
-          <i data-ic="shield"></i>
-          <div><b>پارچهٔ درجه‌یک</b><span>پنبهٔ نفس‌کش و توریِ اصل؛ لطیف رویِ پوست</span></div>
-        </div>
+      <div class="wrap trust-chips reveal">
+        <span class="t-chip"><i data-ic="truck"></i>ارسالِ سریع به سراسرِ ایران</span>
+        <span class="t-chip"><i data-ic="rotate"></i>ضمانتِ بازگشتِ ۷ روزه</span>
+        <span class="t-chip"><i data-ic="shield"></i>بسته‌بندیِ محرمانه</span>
       </div>
     </section>
 

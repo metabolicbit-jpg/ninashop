@@ -111,6 +111,83 @@
     applyCatFilter('');
   }
 
+  /* ---------- بخش‌هایِ تازهٔ هوم: تخفیف‌دارها، بنرِ دسته‌ها، جدیدترین‌ها، جستجو ---------- */
+
+  function renderSaleSec() {
+    var sec = document.getElementById('saleSec');
+    var grid = document.getElementById('saleGrid');
+    if (!sec || !grid) return;
+    var list = products.filter(function (p) {
+      return p.status !== 'hidden' && Number(p.oldPrice) > Number(p.price) && Number(p.price) > 0;
+    });
+    if (!list.length) { sec.hidden = true; return; }
+    sec.hidden = false;
+    grid.innerHTML = list.map(productCard).join('');
+  }
+
+  function renderCatBanners() {
+    var box = document.getElementById('catBanners');
+    if (!box) return;
+    var counts = {};
+    products.forEach(function (p) {
+      if (p.status !== 'hidden' && p.category) counts[p.category] = (counts[p.category] || 0) + 1;
+    });
+    var cats = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 3);
+    if (!cats.length) { box.style.display = 'none'; return; }
+    box.innerHTML = cats.map(function (c, i) {
+      return '<a class="cat-banner b' + (i + 1) + '" href="category.html?id=' + encodeURIComponent(c) + '">' +
+        '<span class="cb-txt"><b>' + R.esc(c) + '</b><small>' + R.fa(counts[c]) + ' محصول</small></span>' +
+        '<span class="cb-go">' + R.icon('chevron-left') + '</span></a>';
+    }).join('');
+  }
+
+  function renderNewRow() {
+    var row = document.getElementById('newRow');
+    if (!row) return;
+    var list = products.slice().reverse().filter(function (p) { return p.status !== 'hidden'; }).slice(0, 8);
+    row.innerHTML = list.map(function (p) {
+      return '<a class="mini-card" href="product.html?id=' + encodeURIComponent(p.id) + '" aria-label="' + R.esc(p.name) + '">' +
+        coverInner(p) +
+        '<span class="mini-name">' + R.esc(p.name) + '</span>' +
+        '<span class="mini-price">' + priceHTML(p) + '</span></a>';
+    }).join('');
+  }
+
+  function bindSearch() {
+    var input = document.getElementById('searchInput');
+    var drop = document.getElementById('searchDrop');
+    if (!input || !drop) return;
+    function close() { drop.hidden = true; drop.innerHTML = ''; }
+    input.addEventListener('input', function () {
+      var q = (input.value || '').trim();
+      if (!q) { close(); return; }
+      var ql = q.toLowerCase();
+      var hits = products.filter(function (p) {
+        return p.status !== 'hidden' && (
+          (p.name || '').toLowerCase().indexOf(ql) !== -1 ||
+          (p.category || '').toLowerCase().indexOf(ql) !== -1 ||
+          (p.desc || '').toLowerCase().indexOf(ql) !== -1);
+      }).slice(0, 6);
+      if (!hits.length) {
+        drop.innerHTML = '<div class="search-empty">چیزی پیدا نشد</div>';
+      } else {
+        drop.innerHTML = hits.map(function (p) {
+          return '<a class="search-item" href="product.html?id=' + encodeURIComponent(p.id) + '">' +
+            '<span class="search-thumb">' + coverInner(p) + '</span>' +
+            '<span class="search-name">' + R.esc(p.name) + '</span>' +
+            '<span class="search-price">' + priceHTML(p) + '</span></a>';
+        }).join('');
+      }
+      drop.hidden = false;
+    });
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.search-wrap')) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close();
+    });
+  }
+
   /* ---------- فیلترِ دسته روی صفحهٔ اصلی ---------- */
   function renderCatFilter() {
     var box = document.getElementById('catFilter');
@@ -621,6 +698,10 @@
         renderWishlist();
       } else {
         renderProducts();
+        renderSaleSec();
+        renderCatBanners();
+        renderNewRow();
+        bindSearch();
         renderFeaturedSlider();
         renderTestimonials();
       }
