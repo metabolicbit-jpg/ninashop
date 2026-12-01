@@ -1283,3 +1283,51 @@ input:disabled { opacity: .55; }
   .acc-order { padding: 10px 11px; }
   .ao-top b { font-size: .9rem; }
 }
+
+/* ---------- پنلِ کاربری: تب‌ها، ورود با ایمیل ---------- */
+.acctabs {
+  display: flex; gap: 8px; margin: 0 0 14px;
+  overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.acctabs::-webkit-scrollbar { display: none; }
+.acctab {
+  flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font: inherit; font-size: .88rem; cursor: pointer;
+}
+.acctab .ic { width: 16px; height: 16px; }
+.acctab.active {
+  background: var(--accent); border-color: var(--accent);
+  color: #fff; font-weight: 700;
+}
+.acc-login-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.acc-login-tab {
+  flex: 1; padding: 9px 10px; border-radius: 11px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--muted); font: inherit; font-size: .9rem; cursor: pointer;
+}
+.acc-login-tab.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: var(--accent); color: var(--accent); font-weight: 700;
+}
+.acc-login .field { margin-bottom: 10px; }
+.acc-login input {
+  width: 100%; padding: 10px 12px; border-radius: 11px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font: inherit; font-size: .95rem;
+}
+.acc-login input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+.acc-profile-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 0; border-bottom: 1px solid var(--border); font-size: .92rem;
+}
+.acc-profile-row:last-of-type { border-bottom: 0; }
+.acc-profile-row .ic { color: var(--accent); }
+.acc-profile-row b[dir="ltr"] { word-break: break-all; }
+.co-linked { color: var(--accent); }
+.acc-local-tag {
+  font-size: .68rem; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 999px;
+  padding: 1px 8px; white-space: nowrap;
+}

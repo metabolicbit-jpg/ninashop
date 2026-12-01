@@ -26,6 +26,7 @@ function mkStmt(sql, args) {
         return { results: Object.keys(contentStore).map(k => ({ key: k, updated_at: contentStore[k].updated_at })) };
       }
       if (sql.includes("FROM orders WHERE status IN")) return { results: globalThis.__openOrders || [] };
+      if (sql.includes('FROM orders WHERE buyer_email')) return { results: globalThis.__myOrders || [] };
       return { results: [] };
     },
     first: async () => {
@@ -33,6 +34,8 @@ function mkStmt(sql, args) {
         const r = contentStore[args[0]];
         return r ? { json: r.json, updated_at: r.updated_at } : null;
       }
+      if (sql.includes('FROM users WHERE')) return globalThis.__userRow || null;
+      if (sql.includes('FROM sessions WHERE')) return globalThis.__sessionRow || null;
       return globalThis.__firstRow || null;
     },
     bind(...a) {
@@ -252,6 +255,87 @@ const r24 = await worker.fetch(new Request('https://api.banooi.ir/api/content/ex
 check('GET عمومیِ هزینه‌ها → 400 (دادهٔ مالی عمومی نمی‌شود)', r24.status === 400, String(r24.status));
 const r25 = await worker.fetch(new Request('https://api.banooi.ir/api/content/site', { headers: H }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 check('GET عمومیِ site → همچنان کار می‌کند (404 چون منتشر نشده)', r25.status === 404, String(r25.status));
+
+/* ۱۴: حسابِ کاربری — ثبت‌نام، ورود، نشست، سفارش‌هایِ من */
+const r26 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/register', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'bad', password: '123456' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ثبت‌نام با ایمیلِ بد → 400', r26.status === 400, String(r26.status));
+
+const r27 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/register', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'sara@example.com', password: '123' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ثبت‌نام با رمزِ کوتاه → 400', r27.status === 400, String(r27.status));
+
+const regCallsBefore = calls.length;
+const r28 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/register', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'Sara@Example.com', password: 'secret123', name: 'سارا' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j28 = await r28.json();
+check('ثبت‌نام → 200 با توکن و ایمیلِ کوچک‌شده', r28.status === 200 && j28.ok && /^[0-9a-f]{48}$/.test(j28.token || '') && j28.email === 'sara@example.com', JSON.stringify(j28));
+check('ثبت‌نام → INSERT INTO users و sessions', calls.slice(regCallsBefore).some(c => c.sql.startsWith('INSERT INTO users')) && calls.slice(regCallsBefore).some(c => c.sql.startsWith('INSERT INTO sessions')), JSON.stringify(calls.slice(regCallsBefore).map(c => c.sql)));
+check('ثبت‌نام → رمزِ هش‌شده (نه خام) ذخیره شد', calls.slice(regCallsBefore).some(c => c.sql.startsWith('INSERT INTO users') && String(c.args[2]).startsWith('pbkdf2$') && !String(c.args[2]).includes('secret123')), JSON.stringify(calls.slice(regCallsBefore).map(c => c.sql)));
+
+globalThis.__userRow = { email: 'sara@example.com', name: 'سارا', pass: String(calls.find(c => c.sql.startsWith('INSERT INTO users')).args[2]), created_at: Date.now() };
+const r29 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/register', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'sara@example.com', password: 'secret123' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ثبت‌نامِ تکراری → 409', r29.status === 409, String(r29.status));
+
+const r30 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/login', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'sara@example.com', password: 'wrong-pass' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ورود با رمزِ غلط → 401', r30.status === 401, String(r30.status));
+
+const r31 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/login', {
+  method: 'POST', headers: H, body: JSON.stringify({ email: 'sara@example.com', password: 'secret123' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j31 = await r31.json();
+check('ورود با رمزِ درست → 200 با توکن', r31.status === 200 && j31.ok && /^[0-9a-f]{48}$/.test(j31.token || '') && j31.name === 'سارا', JSON.stringify(j31));
+
+const sTok = j31.token;
+globalThis.__sessionRow = { email: 'sara@example.com', expires_at: Date.now() + 86400000 };
+const r32 = await worker.fetch(new Request('https://api.banooi.ir/api/me', { headers: Object.assign({}, H, { Authorization: 'Bearer ' + sTok }) }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j32 = await r32.json();
+check('GET /api/me با توکن → ایمیل و نام', r32.status === 200 && j32.email === 'sara@example.com' && j32.name === 'سارا', JSON.stringify(j32));
+
+const r33 = await worker.fetch(new Request('https://api.banooi.ir/api/me', { headers: H }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('GET /api/me بدونِ توکن → 401', r33.status === 401, String(r33.status));
+
+globalThis.__sessionRow = { email: 'sara@example.com', expires_at: Date.now() - 1000 };
+const r34 = await worker.fetch(new Request('https://api.banooi.ir/api/me', { headers: Object.assign({}, H, { Authorization: 'Bearer ' + sTok }) }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('نشستِ منقضی → 401', r34.status === 401, String(r34.status));
+globalThis.__sessionRow = { email: 'sara@example.com', expires_at: Date.now() + 86400000 };
+
+globalThis.__myOrders = [{ code: 'N-MINE01', status: 'paid', items: '[]', pricing: '{"payAmount":186055}', buyer_name: 'سارا', buyer_phone: '09123456789', buyer_province: '', buyer_city: '', buyer_address: 'تهران', buyer_note: '', note: '', tracking: '123', paid_at: 5, created_at: 10, expires_at: 20, updated_at: 30 }];
+const r35 = await worker.fetch(new Request('https://api.banooi.ir/api/me/orders', { headers: Object.assign({}, H, { Authorization: 'Bearer ' + sTok }) }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j35 = await r35.json();
+check('سفارش‌هایِ من → سفارشِ خودِ کاربر با وضعیت و رهگیری', r35.status === 200 && j35.ok && j35.orders.length === 1 && j35.orders[0].code === 'N-MINE01' && j35.orders[0].tracking === '123' && j35.orders[0].pricing.payAmount === 186055, JSON.stringify(j35));
+
+const r36 = await worker.fetch(new Request('https://api.banooi.ir/api/auth/logout', { method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer ' + sTok }) }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('خروج → 200 و DELETE sessions', r36.status === 200 && calls.some(c => c.sql.startsWith('DELETE FROM sessions')), String(r36.status));
+
+/* سفارش با ایمیلِ خریدار: INSERT باید buyer_email را بنویسد */
+calls.length = 0;
+const r37 = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
+  method: 'POST', headers: H,
+  body: JSON.stringify({
+    items: [{ id: products[0].id, qty: 1, size: 'M', color: '' }],
+    buyer: { name: 'سارا محمدی', phone: '۰۹۱۲۳۴۵۶۷۸۹', province: 'تهران', city: 'تهران', address: 'خیابان ولیعصر، پلاک ۱۲، واحد ۳', email: 'Sara@Example.com' }
+  })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('سفارش با ایمیل → 200 و buyer_email در INSERT (کوچک‌شده)', r37.status === 200 && calls.some(c => c.sql.startsWith('INSERT INTO orders') && c.args[10] === 'sara@example.com'), JSON.stringify(calls.filter(c => c.sql.startsWith('INSERT INTO orders')).map(c => c.sql + ' | ' + c.args[10])));
+const r38 = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
+  method: 'POST', headers: H,
+  body: JSON.stringify({
+    items: [{ id: products[0].id, qty: 1 }],
+    buyer: { name: 'سارا محمدی', phone: '۰۹۱۲۳۴۵۶۷۸۹', address: 'خیابان ولیعصر، پلاک ۱۲، واحد ۳', email: 'not-an-email' }
+  })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('سفارش با ایمیلِ بد → 400', r38.status === 400, String(r38.status));
+globalThis.__userRow = null;
+globalThis.__sessionRow = null;
+globalThis.__myOrders = null;
 
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');

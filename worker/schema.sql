@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS orders (
   buyer_city    TEXT NOT NULL DEFAULT '',
   buyer_address TEXT NOT NULL,
   buyer_note    TEXT NOT NULL DEFAULT '',
+  buyer_email   TEXT NOT NULL DEFAULT '',      -- ایمیلِ خریدار (اختیاری؛ اتصالِ سفارش به حسابِ کاربری)
   note          TEXT NOT NULL DEFAULT '',      -- یادداشتِ فروشنده برایِ مشتری
   tracking      TEXT NOT NULL DEFAULT '',      -- کدِ رهگیریِ پست
   receipt_text  TEXT NOT NULL DEFAULT '',      -- متنِ رسیدِ مشتری (پیامکِ بانکی)
@@ -46,3 +47,22 @@ CREATE TABLE IF NOT EXISTS content (
   json       TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+-- حسابِ کاربریِ مشتری (ورود با ایمیل و رمز). رمز هرگز خام ذخیره نمی‌شود:
+-- PBKDF2-SHA256 با ۱۰۰هزار دور و نمکِ تصادفی، به شکل pbkdf2$dor$salt$hash.
+CREATE TABLE IF NOT EXISTS users (
+  email      TEXT PRIMARY KEY,                -- همیشه حروفِ کوچک
+  name       TEXT NOT NULL DEFAULT '',
+  pass       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- نشستِ ورود: توکنِ تصادفی که مرورگر با Bearer می‌فرستد (۳۰ روز اعتبار)
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  email      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_email ON sessions (email, expires_at);
+CREATE INDEX IF NOT EXISTS idx_orders_email   ON orders (buyer_email, created_at DESC);

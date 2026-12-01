@@ -66,6 +66,9 @@
         '<div class="field"><label for="f-city">شهر *</label><input id="f-city" type="text" autocomplete="off" placeholder="اول استان را انتخاب کن" disabled><div class="geo-dd" id="dd-city"></div></div>' +
         '<div class="field"><label for="f-address">نشانیِ پستیِ کامل *</label><textarea id="f-address" rows="2"></textarea></div>' +
         '<div class="field"><label for="f-note">یادداشت (اختیاری)</label><input id="f-note" type="text" placeholder="مثلاً: رنگِ … اگر بود"></div>' +
+        (coSessionEmail()
+          ? '<p class="hint co-linked">' + R.icon('user') + ' این سفارش به حسابِ کاربری‌ات (<b dir="ltr">' + esc(coSessionEmail()) + '</b>) وصل می‌شود و در پنلِ کاربری دیده می‌شود.</p>'
+          : '') +
         '<button type="button" class="btn btn-primary btn-block" id="submitOrder">' + R.icon('sparkles') + ' ثبتِ سفارش و رفتن به پرداخت</button>' +
         '<p class="hint" id="coErr" style="color:#e8536f;display:none"></p>' +
         '<p class="hint">' + R.icon('shield') + ' اطلاعاتِ تو فقط در همین گوشی می‌ماند و همراهِ سفارش، مستقیم به دستِ فروشگاه می‌رسد.</p>' +
@@ -162,6 +165,14 @@
   }
 
   /* ---------- ثبتِ سفارش ---------- */
+  /* ایمیلِ حسابِ کاربری (اگر وارد شده باشد) به سفارش وصل می‌شود تا
+     سفارش در پنلِ کاربریِ همان ایمیل دیده شود. */
+  function coSessionEmail() {
+    try {
+      var s = JSON.parse(localStorage.getItem('nina_v1_session') || 'null');
+      return s && s.email ? s.email : '';
+    } catch (e) { return ''; }
+  }
   function submit() {
     var err = document.getElementById('coErr');
     function fail(t) { err.textContent = t; err.style.display = ''; }
@@ -188,6 +199,8 @@
     var pay = (site.payments && site.payments.cardToCard) || {};
     var hours = Number(pay.expireHours) || 6;
     var buyer = { name: name, phone: phone, province: prov, city: city, address: address, note: note };
+    var sEmail = coSessionEmail();
+    if (sEmail) buyer.email = sEmail;
     var btn = document.getElementById('submitOrder');
 
     function finish(order) {

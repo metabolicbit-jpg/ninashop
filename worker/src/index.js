@@ -51,8 +51,7 @@ function uniqueOffset(code) { return 1 + (hash(code) % 97); }
 /* ---------- رقم‌هایِ متنِ پیامکِ بانکی ----------
    ارقامِ فارسی/عربی/لاتین با جداکنندهٔ هزارگان؛ رقم‌هایِ کنارِ
    «تومان/ریال» اولویت دارند. اگر پیامک ریالی باشد، یک‌دهمِ رقم
-   (ریال → تومان) هم امتحان می‌شود. */
-function smsAmounts(text) {
+   (ریال → تومان) هم امتحان می‌شود. */function smsAmounts(text) {
   const t = normDigits(text).replace(/[٬،]/g, ',');
   const prio = [], rest = [];
   const re = /\d{1,3}(?:,\d{3})+|\d{3,}/g;
@@ -125,6 +124,79 @@ function normDigits(s) {
     .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 }
 function validPhone(p) { return /^0\d{10}$/.test(normDigits(p)); }
+function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '')); }
+
+/* ---------- حسابِ کاربریِ مشتری: رمز و نشست ----------
+   رمز هرگز خام ذخیره نمی‌شود: PBKDF2-SHA256 با ۱۰۰هزار دور و
+   نمکِ تصادفی (استانداردِ Web Crypto در Worker). نشست‌ها توکنِ
+   تصادفیِ ۳۰ روزه‌اند که مرورگر با Bearer می‌فرستد. */
+function bytesToB64(buf) {
+  const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+  return btoa(s);
+}
+function b64ToBytes(s) {
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+const PBKDF2_ITERS = 100000;
+async function hashPassword(pass, saltB64) {
+  const salt = saltB64 ? b64ToBytes(saltB64) : crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITERS, hash: 'SHA-256' }, key, 256);
+  return 'pbkdf2$' + PBKDF2_ITERS + '$' + bytesToB64(salt) + '$' + bytesToB64(bits);
+}
+async function verifyPassword(pass, stored) {
+  const parts = String(stored || '').split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const calc = await hashPassword(pass, parts[2]);
+  const a = calc.split('$')[3], b = parts[3];
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function newSessionToken() {
+  const u = crypto.getRandomValues(new Uint8Array(24));
+  let s = '';
+  for (let i = 0; i < u.length; i++) s += u[i].toString(16).padStart(2, '0');
+  return s;
+}
+const SESSION_TTL = 30 * 86400000; /* ۳۰ روز */
+
+/* ساده‌ترین محافظِ ورود: شمارشِ شکست‌هایِ هر ایمیل در حافظهٔ ایزوله.
+   کامل نیست (ایزوله‌ها موقت‌اند) اما حملاتِ سریعِ پشتِ‌سرهم را کند می‌کند. */
+const loginFails = {};
+function loginBlocked(email) {
+  const f = loginFails[email];
+  if (!f) return false;
+  if (Date.now() - f.at > 600000) { delete loginFails[email]; return false; }
+  return f.n >= 8;
+}
+function loginFail(email) {
+  const f = loginFails[email] || { n: 0, at: Date.now() };
+  f.n++; f.at = Date.now();
+  loginFails[email] = f;
+}
+
+/* خواندنِ کاربر از توکنِ Bearer؛ null یعنی وارد نشده یا نشستِ منقضی */
+async function sessionUser(env, request) {
+  const m = (request.headers.get('Authorization') || '').match(/^Bearer ([0-9a-f]{48})$/);
+  if (!m) return null;
+  const s = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token=?1').bind(m[1]).first();
+  if (!s || s.expires_at < Date.now()) return null;
+  return await env.DB.prepare('SELECT email, name, created_at FROM users WHERE email=?1').bind(s.email).first();
+}
+async function newSession(env, email) {
+  const token = newSessionToken();
+  const now = Date.now();
+  await env.DB.prepare('INSERT INTO sessions (token,email,created_at,expires_at) VALUES (?1,?2,?3,?4)')
+    .bind(token, email, now, now + SESSION_TTL).run();
+  return token;
+}
 
 /* ---------- اقلام: تطبیق با محصولاتِ واقعیِ سایت ---------- */
 async function priceItems(env, rawItems) {
@@ -169,6 +241,8 @@ export default {
         if (!b.name || String(b.name).trim().length < 3) return json({ error: 'نام را کامل بنویس' }, 400, origin);
         if (!validPhone(b.phone)) return json({ error: 'شمارهٔ موبایل نامعتبر است' }, 400, origin);
         if (!b.address || String(b.address).trim().length < 10) return json({ error: 'نشانی را کامل بنویس' }, 400, origin);
+        const buyerEmail = String(b.email || '').trim().toLowerCase();
+        if (b.email && !validEmail(buyerEmail)) return json({ error: 'ایمیل نامعتبر است' }, 400, origin);
 
         const priced = await priceItems(env, body.items);
         if (priced.error) return json({ error: priced.error }, 400, origin);
@@ -182,11 +256,11 @@ export default {
         };
         const now = Date.now();
         await env.DB.prepare(
-          'INSERT INTO orders (code,status,items,pricing,buyer_name,buyer_phone,buyer_province,buyer_city,buyer_address,buyer_note,created_at,expires_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)'
+          'INSERT INTO orders (code,status,items,pricing,buyer_name,buyer_phone,buyer_province,buyer_city,buyer_address,buyer_note,buyer_email,created_at,expires_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)'
         ).bind(
           code, 'created', JSON.stringify(priced.items), JSON.stringify(pricing),
           String(b.name).trim(), normDigits(b.phone), b.province || '', b.city || '',
-          String(b.address).trim(), b.note || '', now, now + ORDER_TTL_HOURS * 3600000, now
+          String(b.address).trim(), b.note || '', buyerEmail, now, now + ORDER_TTL_HOURS * 3600000, now
         ).run();
 
         return json({ ok: true, code: code, pricing: pricing, expiresAt: now + ORDER_TTL_HOURS * 3600000 }, 200, origin);
@@ -233,6 +307,80 @@ export default {
         await env.DB.prepare('UPDATE orders SET status=?2, receipt_text=?3, receipt_img=?4, updated_at=?5 WHERE code=?1')
           .bind(mReceipt[1], st, text, img, Date.now()).run();
         return json({ ok: true, status: st }, 200, origin);
+      }
+
+      /* ---------- حسابِ کاربریِ مشتری: ورود با ایمیل ----------
+         ثبت‌نام و ورود: ایمیل + رمز (حداقل ۶ نویسه). جواب، توکنِ نشستِ
+         ۳۰ روزه است که مرورگر در localStorage نگه می‌دارد و با Bearer
+         می‌فرستد. سفارش‌هایی که با همین ایمیل ثبت شده باشند در
+         GET /api/me/orders برمی‌گردند (فقط برایِ خودِ کاربر). */
+      if (path === '/api/auth/register' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const email = String(body.email || '').trim().toLowerCase();
+        const pass = String(body.password || '');
+        const name = String(body.name || '').trim().slice(0, 60);
+        if (!validEmail(email)) return json({ error: 'ایمیل را درست بنویس' }, 400, origin);
+        if (pass.length < 6) return json({ error: 'رمزِ عبور باید دست‌کم ۶ نویسه باشد' }, 400, origin);
+        const exists = await env.DB.prepare('SELECT email FROM users WHERE email=?1').bind(email).first();
+        if (exists) return json({ error: 'با این ایمیل قبلاً حساب ساخته شده؛ وارد شو' }, 409, origin);
+        const now = Date.now();
+        await env.DB.prepare('INSERT INTO users (email,name,pass,created_at) VALUES (?1,?2,?3,?4)')
+          .bind(email, name, await hashPassword(pass), now).run();
+        const token = await newSession(env, email);
+        return json({ ok: true, token: token, email: email, name: name }, 200, origin);
+      }
+
+      if (path === '/api/auth/login' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!validEmail(email)) return json({ error: 'ایمیل را درست بنویس' }, 400, origin);
+        if (loginBlocked(email)) return json({ error: 'تلاش‌هایِ زیاد؛ چند دقیقه بعد دوباره' }, 429, origin);
+        const u = await env.DB.prepare('SELECT email, name, pass FROM users WHERE email=?1').bind(email).first();
+        if (!u || !(await verifyPassword(String(body.password || ''), u.pass))) {
+          loginFail(email);
+          return json({ error: 'ایمیل یا رمزِ عبور درست نیست' }, 401, origin);
+        }
+        delete loginFails[email];
+        const token = await newSession(env, email);
+        return json({ ok: true, token: token, email: u.email, name: u.name || '' }, 200, origin);
+      }
+
+      if (path === '/api/auth/logout' && request.method === 'POST') {
+        const m = (request.headers.get('Authorization') || '').match(/^Bearer ([0-9a-f]{48})$/);
+        if (m) await env.DB.prepare('DELETE FROM sessions WHERE token=?1').bind(m[1]).run();
+        return json({ ok: true }, 200, origin);
+      }
+
+      if (path === '/api/me' && request.method === 'GET') {
+        const u = await sessionUser(env, request);
+        if (!u) return json({ error: 'وارد نشده‌ای' }, 401, origin);
+        return json({ ok: true, email: u.email, name: u.name || '', created: u.created_at }, 200, origin);
+      }
+
+      /* سفارش‌هایِ من: هر سفارشی که هنگامِ خرید با این ایمیل ثبت شده باشد.
+         شکلِ داده مثلِ فهرستِ مدیر است، اما فقط برایِ خودِ کاربر و فقط
+         سفارش‌هایِ ایمیلِ خودش. */
+      if (path === '/api/me/orders' && request.method === 'GET') {
+        const u = await sessionUser(env, request);
+        if (!u) return json({ error: 'وارد نشده‌ای' }, 401, origin);
+        const { results } = await env.DB.prepare(
+          'SELECT * FROM orders WHERE buyer_email=?1 ORDER BY created_at DESC LIMIT 100'
+        ).bind(u.email).all();
+        const orders = (results || []).map(function (o) {
+          let items = [], pricing = null;
+          try { items = JSON.parse(o.items); } catch (e) {}
+          try { pricing = JSON.parse(o.pricing); } catch (e) {}
+          return {
+            code: o.code, status: o.status, items: items, pricing: pricing,
+            buyer: { name: o.buyer_name, phone: o.buyer_phone, province: o.buyer_province, city: o.buyer_city, address: o.buyer_address, note: o.buyer_note },
+            note: o.note, tracking: o.tracking,
+            paidAt: o.paid_at || 0,
+            created: o.created_at, expiresAt: o.expires_at, updated: o.updated_at
+          };
+        });
+        return json({ ok: true, orders: orders }, 200, origin);
       }
 
       /* ---------- محتوا (فاز ۲): خواندنِ عمومی؛ ۴۰۴ یعنی هنوز منتشر نشده و سایت به فایلِ ریپو برمی‌گردد ---------- */
@@ -324,7 +472,7 @@ export default {
           const orders = (results || []).map(function (o) {
             return {
               code: o.code, status: o.status, items: JSON.parse(o.items), pricing: JSON.parse(o.pricing),
-              buyer: { name: o.buyer_name, phone: o.buyer_phone, province: o.buyer_province, city: o.buyer_city, address: o.buyer_address, note: o.buyer_note },
+              buyer: { name: o.buyer_name, phone: o.buyer_phone, province: o.buyer_province, city: o.buyer_city, address: o.buyer_address, note: o.buyer_note, email: o.buyer_email || '' },
               note: o.note, tracking: o.tracking, stockDone: !!o.stock_done,
               receiptText: o.receipt_text || '', receiptImg: o.receipt_img || '',
               paidVia: o.paid_via || '', paidAt: o.paid_at || 0,

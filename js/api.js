@@ -47,6 +47,24 @@
       return request('POST', '/api/orders/' + encodeURIComponent(code) + '/receipt', payload);
     },
 
+    /* ---------- حسابِ کاربری (ورود با ایمیل) ---------- */
+    register: function (email, password, name) {
+      return request('POST', '/api/auth/register', { email: email, password: password, name: name });
+    },
+    login: function (email, password) {
+      return request('POST', '/api/auth/login', { email: email, password: password });
+    },
+    logout: function (token) {
+      return request('POST', '/api/auth/logout', null, token);
+    },
+    me: function (token) {
+      return request('GET', '/api/me', null, token);
+    },
+    /* سفارش‌هایِ کاربرِ واردشده (سفارش‌هایی که با ایمیلِ او ثبت شده‌اند) */
+    myOrders: function (token) {
+      return request('GET', '/api/me/orders', null, token);
+    },
+
     /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
     adminList: function (token) {
       return request('GET', '/api/admin/orders', null, token);
