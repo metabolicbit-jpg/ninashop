@@ -88,16 +88,26 @@ with sync_playwright() as p:
     check('حالتِ ماهانه هم SVG داد', page.locator('#acc-chart svg').count() == 1)
     check('برچسبِ ماهانه', '۶ ماه' in page.locator('#acc-chart .chart-legend').text_content())
 
-    # زیرِ تبِ هزینه و سود
+    # زیرِ تبِ هزینه و سود — با چکِ «دیده‌شدنِ واقعی» (باگِ v5: هندلر به اشتباه
+    # به اولین .acc-subtabs یعنی تب‌هایِ سفارش‌ها وصل شده بود و تب عوض نمی‌شد)
     page.click('.acc-subtab[data-accsub="expenses"]')
     page.wait_for_timeout(200)
+    check('کلیکِ «هزینه و سود» بخشِ فروش را مخفی کرد', not page.locator('#acc-sec-sales').is_visible(), 'فروش هنوز دیده می‌شود')
+    check('کلیکِ «هزینه و سود» بخشِ هزینه را نشان داد', page.locator('#acc-sec-expenses').is_visible(), 'هزینه مخفی ماند')
     check('کاشی‌هایِ سود: ۳ کاشی', page.locator('#acc-profit .stat-tile').count() == 3)
     check('سودِ ناخالص = ۱٬۵۰۰٬۰۵۵−۵۰۰٬۰۰۰', '۱٬۰۰۰٬۰۵۵' in page.locator('#acc-profit').text_content(), page.locator('#acc-profit').text_content())
 
     # زیرِ تبِ انبار
     page.click('.acc-subtab[data-accsub="stock"]')
     page.wait_for_timeout(200)
+    check('کلیکِ «انبار» بخشِ هزینه را مخفی کرد', not page.locator('#acc-sec-expenses').is_visible(), 'هزینه هنوز دیده می‌شود')
+    check('کلیکِ «انبار» بخشِ انبار را نشان داد', page.locator('#acc-sec-stock').is_visible(), 'انبار مخفی ماند')
     check('جدولِ انبار رندر شد', page.locator('#acc-stock table').count() == 1)
+
+    # تب‌هایِ سفارش‌ها نباید از این کلیک‌ها آسیب ببینند و برعکس
+    page.click('.acc-subtab[data-accsub="sales"]')
+    page.wait_for_timeout(200)
+    check('بازگشت به تبِ «فروش»', page.locator('#acc-sec-sales').is_visible(), 'فروش مخفی ماند')
 
     # اسکرولِ افقی نباشد (باگِ قبلی)
     scroll_w = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')

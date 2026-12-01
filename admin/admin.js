@@ -1714,8 +1714,11 @@
     on('savePayments', 'click', savePayments);
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
-    /* زیرِ تب‌هایِ حسابداری: فروش / هزینه و سود / انبار */
-    var subtabs = document.querySelector('.acc-subtabs');
+    /* زیرِ تب‌هایِ حسابداری: فروش / هزینه و سود / انبار
+       نکته: انتخابگر باید به پنلِ حسابداری محدود باشد؛ وقتی تب‌هایِ وضعیتِ
+       سفارش‌ها هم کلاسِ acc-subtabs گرفتند، querySelector سراسری اولینِ آن‌ها
+       (تب‌هایِ سفارش‌ها) را برمی‌داشت و دکمه‌هایِ حسابداری بی‌هندلر می‌ماندند. */
+    var subtabs = document.querySelector('#pane-accounting .acc-subtabs');
     if (subtabs) subtabs.addEventListener('click', function (e) {
       var b = e.target.closest('.acc-subtab');
       if (!b) return;
