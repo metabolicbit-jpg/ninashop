@@ -197,6 +197,62 @@ const j18 = await r18.json();
 check('حسابداری → فروشِ تأییدشده برگشت', r18.status === 200 && j18.ok && j18.paid && j18.paid.length === 1 && j18.paid[0].amount === 186055 && j18.paid[0].code === 'N-TEST01', JSON.stringify(j18));
 check('حسابداری → انبار و شمارشِ وضعیت‌ها برگشت', Array.isArray(j18.stock) && j18.counts && typeof j18.counts === 'object', JSON.stringify(j18));
 globalThis.__openOrders = null;
+
+/* ۱۱: تأییدِ دستی (PATCH) باید paid_at و paid_via بنویسد — باگِ تبِ خالیِ حسابداری */
+globalThis.__firstRow = { status: 'sent', stock_done: 0, paid_at: 0, items: '[{"id":"p1","qty":1}]' };
+const callsBeforePatch = calls.length;
+const r19 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/orders/N-TEST09', {
+  method: 'PATCH', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ status: 'paid' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PATCH تأییدِ دستی → 200', r19.status === 200, String(r19.status));
+const patchCalls = calls.slice(callsBeforePatch);
+check('PATCH تأییدِ دستی → paid_at و paid_via در UPDATE نوشته شد',
+  patchCalls.some(c => c.sql.startsWith('UPDATE orders') && c.sql.includes('paid_at=') && c.sql.includes("paid_via='admin'")),
+  JSON.stringify(patchCalls.map(c => c.sql)));
+const callsBeforeShip = calls.length;
+globalThis.__firstRow = { status: 'paid', stock_done: 1, paid_at: 12345, items: '[{"id":"p1","qty":1}]' };
+await worker.fetch(new Request('https://api.banooi.ir/api/admin/orders/N-TEST09', {
+  method: 'PATCH', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ status: 'shipped' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const shipCalls = calls.slice(callsBeforeShip);
+check('PATCH ارسالِ سفارشِ قبلاًپرداخت‌شده → paid_at دست‌نخورده',
+  !shipCalls.some(c => c.sql.includes('paid_at=')), JSON.stringify(shipCalls.map(c => c.sql)));
+globalThis.__firstRow = null;
+
+/* ۱۲: سفارشِ قدیمیِ تأییدشده (paid_at=۰) با updated_at در حسابداری دیده می‌شود */
+const oldUpdated = Date.now() - 3 * 86400000;
+globalThis.__openOrders = [{ code: 'N-X33XYEZ', pricing: JSON.stringify({ payAmount: 186055 }), paid_at: 0, updated_at: oldUpdated }];
+const r20 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/accounting', {
+  headers: Object.assign({}, H, { Authorization: 'Bearer test-token' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j20 = await r20.json();
+check('سفارشِ تأییدشده با paid_at=۰ → در حسابداری با updated_at دیده شد',
+  r20.status === 200 && j20.ok && j20.paid && j20.paid.length === 1 && j20.paid[0].code === 'N-X33XYEZ' && j20.paid[0].paidAt === oldUpdated, JSON.stringify(j20));
+globalThis.__openOrders = null;
+
+/* ۱۳: هزینه‌ها — ذخیره در D1، برگشت در حسابداری، و مخفی‌ماندن از GET عمومی */
+const r21 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/content/expenses', {
+  method: 'PUT', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ data: [{ label: 'خریدِ جنس', amount: 500000, at: Date.now() }] })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PUT هزینه‌ها با توکن → 200', r21.status === 200, String(r21.status));
+const r22 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/content/expenses', {
+  method: 'PUT', headers: H, body: JSON.stringify({ data: [] })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PUT هزینه‌ها بدونِ توکن → 401', r22.status === 401, String(r22.status));
+const r23 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/accounting', {
+  headers: Object.assign({}, H, { Authorization: 'Bearer test-token' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j23 = await r23.json();
+check('حسابداری → هزینه‌هایِ ذخیره‌شده برگشت',
+  r23.status === 200 && Array.isArray(j23.expenses) && j23.expenses.length === 1 && j23.expenses[0].amount === 500000, JSON.stringify(j23.expenses));
+const r24 = await worker.fetch(new Request('https://api.banooi.ir/api/content/expenses', { headers: H }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('GET عمومیِ هزینه‌ها → 400 (دادهٔ مالی عمومی نمی‌شود)', r24.status === 400, String(r24.status));
+const r25 = await worker.fetch(new Request('https://api.banooi.ir/api/content/site', { headers: H }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('GET عمومیِ site → همچنان کار می‌کند (404 چون منتشر نشده)', r25.status === 404, String(r25.status));
+
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');
 process.exit(fail ? 1 : 0);

@@ -218,6 +218,7 @@
           <h3><i data-ic="bag"></i> فروشِ تأییدشده</h3>
           <div class="field-row">
             <button class="btn btn-primary btn-sm" id="syncAccounting"><i data-ic="rotate"></i> به‌روزرسانی</button>
+            <button class="btn btn-sm" id="salesCsv"><i data-ic="download"></i> خروجیِ فروش (CSV)</button>
           </div>
           <p class="hint" id="acc-msg" style="display:none"></p>
           <div id="acc-cards" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"></div>
@@ -227,8 +228,24 @@
           <div id="acc-months" style="margin:8px 0"></div>
         </div>
         <div class="panel-card">
-          <h3><i data-ic="box"></i> انبار — فروخته‌شده‌ها</h3>
-          <p class="hint">تعدادِ فروخته‌شدهٔ هر محصول (از تأییدِ پرداخت تا الان). موجودیِ فعلی را باید با این جمع و شمارشِ دستیِ انبار به‌روز نگه داری.</p>
+          <h3><i data-ic="wallet"></i> هزینه‌ها و سود</h3>
+          <p class="hint">هزینه‌هایِ فروشگاه (خریدِ جنس، پست، بسته‌بندی و…) را ثبت کن؛ سودِ ناخالص = فروشِ تأییدشدهٔ ۹۰ روز منهای هزینه‌ها. هزینه‌ها فقط در دیتابیسِ مدیر می‌ماند و هرگز به سایتِ عمومی نمی‌رود.</p>
+          <div id="acc-profit" style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0"></div>
+          <div class="field-row">
+            <input id="exp-label" placeholder="عنوانِ هزینه (مثلاً خریدِ جنس)" style="flex:2;min-width:150px">
+            <input id="exp-amount" type="number" inputmode="numeric" placeholder="مبلغ (تومان)" style="flex:1;min-width:120px" dir="ltr">
+            <button class="btn btn-sm" id="expAdd"><i data-ic="plus"></i> افزودن</button>
+          </div>
+          <p class="hint" id="exp-msg" style="display:none"></p>
+          <div id="exp-list"></div>
+          <div class="field-row" style="margin-top:8px">
+            <button class="btn btn-primary btn-sm" id="expSave"><i data-ic="save"></i> ذخیرهٔ هزینه‌ها</button>
+            <button class="btn btn-sm" id="expCsv"><i data-ic="download"></i> خروجیِ هزینه‌ها (CSV)</button>
+          </div>
+        </div>
+        <div class="panel-card">
+          <h3><i data-ic="box"></i> انبار — فروخته‌شده‌ها و موجودیِ فعلی</h3>
+          <p class="hint">تعدادِ فروخته‌شدهٔ هر محصول (از تأییدِ پرداخت تا الان). «موجودیِ فعلی» را خودت بنویس؛ با دکمهٔ «انتشار» در products.json ذخیره می‌شود تا بعداً برایِ «ناموجود» شدنِ محصول استفاده شود.</p>
           <div id="acc-stock"><p class="hint">هنوز فروشی ثبت نشده.</p></div>
         </div>
       </section>
@@ -367,12 +384,13 @@
     <a data-pane="faq"><i data-ic="info"></i><span>پرسش</span></a>
     <a data-pane="categories"><i data-ic="gem"></i><span>دسته</span></a>
     <a data-pane="orders"><i data-ic="box"></i><span>سفارش</span></a>
+    <a data-pane="accounting"><i data-ic="wallet"></i><span>حسابداری</span></a>
     <a data-pane="publish"><i data-ic="upload"></i><span>انتشار</span></a>
   </nav>
   <script src="../js/icons.js" defer></script>
   <script src="../js/payments.js" defer></script>
   <script src="../js/api.js" defer></script>
-  <script src="admin.js" defer></script>
+  <script src="admin.js?v=2" defer></script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

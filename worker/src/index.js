@@ -12,7 +12,10 @@ const ALLOWED_ORIGINS = ['https://banooi.ir', 'https://www.banooi.ir', PAGES_ORI
 const ORDER_TTL_HOURS = 6;
 
 /* کلیدهایِ محتوایِ منتشرشده (فاز ۲): پنل با PUT در D1 می‌نویسد، سایت از GET می‌خواند */
-const CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders'];
+const CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders', 'expenses'];
+/* کلیدهایِ عمومی: هر کسی می‌تواند بخواند. «expenses» فقط مدیر —
+   دادهٔ مالیِ فروشگاه نباید از راهِ GET عمومی بیرون برود. */
+const PUBLIC_CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders'];
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; /* بدونِ I,L,O,0,1 */
 
@@ -235,7 +238,7 @@ export default {
       /* ---------- محتوا (فاز ۲): خواندنِ عمومی؛ ۴۰۴ یعنی هنوز منتشر نشده و سایت به فایلِ ریپو برمی‌گردد ---------- */
       const mContent = path.match(/^\/api\/content\/([a-z]+)$/);
       if (mContent && request.method === 'GET') {
-        if (CONTENT_KEYS.indexOf(mContent[1]) === -1) return json({ error: 'کلیدِ محتوا نامعتبر است' }, 400, origin);
+        if (PUBLIC_CONTENT_KEYS.indexOf(mContent[1]) === -1) return json({ error: 'کلیدِ محتوا نامعتبر است' }, 400, origin);
         const row = await env.DB.prepare('SELECT json, updated_at FROM content WHERE key=?1').bind(mContent[1]).first();
         if (!row) return json({ error: 'محتوایی با این کلید منتشر نشده' }, 404, origin);
         return json({ ok: true, key: mContent[1], updated: row.updated_at, data: JSON.parse(row.json) }, 200, origin);
@@ -333,19 +336,26 @@ export default {
 
         /* ---------- حسابداری: فروشِ تأییدشده و انبار ----------
            فقط خواندن: واریزی‌هایِ تأییدشدهٔ ۹۰ روزِ اخیر (برایِ نمودارِ
-           روزانه/ماهانه در پنل) + جمعِ فروخته‌شده‌ها از stock_ledger. */
+           روزانه/ماهانه در پنل) + جمعِ فروخته‌شده‌ها از stock_ledger.
+           سفارش‌هایِ قدیمی که دستی تأیید شده‌اند paid_at=۰ دارند؛ برایِ
+           آنها updated_at جای تاریخِ پرداخت می‌نشیند تا از دیدِ
+           حسابداری نیفتند. هزینه‌ها (کلیدِ expenses در content) هم
+           همین‌جا برمی‌گردد؛ فقط مدیر می‌بیند. */
         if (path === '/api/admin/accounting' && request.method === 'GET') {
           const since = Date.now() - 90 * 86400000;
           const { results: paidRows } = await env.DB.prepare(
-            "SELECT code, pricing, paid_at FROM orders WHERE status IN ('paid','shipped') AND paid_at >= ?1 ORDER BY paid_at DESC LIMIT 1000"
+            "SELECT code, pricing, paid_at, updated_at FROM orders WHERE status IN ('paid','shipped') AND (CASE WHEN paid_at > 0 THEN paid_at ELSE updated_at END) >= ?1 ORDER BY (CASE WHEN paid_at > 0 THEN paid_at ELSE updated_at END) DESC LIMIT 1000"
           ).bind(since).all();
           const { results: stockRows } = await env.DB.prepare(
             'SELECT product_id, SUM(qty) AS qty FROM stock_ledger GROUP BY product_id ORDER BY qty DESC LIMIT 500'
           ).all();
           const { results: statusRows } = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all();
+          const expRow = await env.DB.prepare('SELECT json FROM content WHERE key=?1').bind('expenses').first();
+          let expenses = [];
+          if (expRow) { try { expenses = JSON.parse(expRow.json); } catch (e) {} }
           const paid = (paidRows || []).map(function (o) {
             let p = null; try { p = JSON.parse(o.pricing); } catch (e) {}
-            return { code: o.code, paidAt: o.paid_at || 0, amount: p ? (p.payAmount || 0) : 0 };
+            return { code: o.code, paidAt: o.paid_at || o.updated_at || 0, amount: p ? (p.payAmount || 0) : 0 };
           });
           const counts = {};
           (statusRows || []).forEach(function (r) { counts[r.status] = r.n; });
@@ -353,19 +363,28 @@ export default {
             ok: true,
             paid: paid,
             stock: (stockRows || []).map(function (s) { return { id: s.product_id, qty: s.qty }; }),
-            counts: counts
+            counts: counts,
+            expenses: expenses
           }, 200, origin);
         }
 
         const mAdmin = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)$/);
         if (mAdmin && request.method === 'PATCH') {
           const body = await request.json().catch(() => ({}));
-          const o = await env.DB.prepare('SELECT status,stock_done FROM orders WHERE code=?1').bind(mAdmin[1]).first();
+          const o = await env.DB.prepare('SELECT status,stock_done,paid_at FROM orders WHERE code=?1').bind(mAdmin[1]).first();
           if (!o) return json({ error: 'سفارش پیدا نشد' }, 404, origin);
           const status = body.status || o.status;
           const note = body.note !== undefined ? String(body.note) : undefined;
           const tracking = body.tracking !== undefined ? String(body.tracking) : undefined;
           const sets = ['status=?2', 'updated_at=?3'], vals = [status, Date.now()];
+          /* تأییدِ دستیِ پرداخت هم باید تاریخِ پرداخت بنویسد؛ وگرنه endpointِ
+             حسابداری (که بر اساسِ paid_at می‌خواند) سفارش را هرگز نمی‌بیند —
+             باگِ تبِ خالیِ حسابداری همین بود */
+          if ((status === 'paid' || status === 'shipped') && !o.paid_at) {
+            sets.push('paid_at=?' + (vals.length + 2));
+            vals.push(Date.now());
+            sets.push("paid_via='admin'");
+          }
           if (note !== undefined) { sets.push('note=?' + (vals.length + 2)); vals.push(note); }
           if (tracking !== undefined) { sets.push('tracking=?' + (vals.length + 2)); vals.push(tracking); }
           /* کاهشِ موجودیِ یک‌باره رویِ paid/shipped */

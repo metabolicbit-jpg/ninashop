@@ -22,6 +22,8 @@
   var pendingImage = null;  /* {base64, name} عکسِ محصولِ در حالِ ویرایش */
   var imageRemoved = false;
   var decodedOrder = null;  /* سفارشِ خوانده‌شده از کدِ مشتری، در انتظارِ ثبت */
+  var accExpenses = [];     /* هزینه‌هایِ فروشگاه (فقط در D1، نه ریپو) */
+  var accPaid = [];         /* آخرین فروشِ تأییدشده‌ای که از سرور آمد (برایِ CSV) */
 
   var FILES = {
     site: 'data/site.json',
@@ -813,21 +815,119 @@
         '</div><div style="width:110px;text-align:left;font-size:13px">' + R.faG(x.s) + '</div></div>';
     }).join('');
 
-    /* انبار: نامِ محصول از همان دادهٔ پنل */
+    /* هزینه‌ها و سودِ ناخالص (فروشِ ۹۰ روزِ اخیر منهایِ هزینه‌هایِ ثبت‌شده) */
+    accPaid = paid;
+    accExpenses = j.expenses || [];
+    var sumPaid = accSum(paid, 0).sum;
+    var sumExp = accExpenses.reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
+    var profit = sumPaid - sumExp;
+    document.getElementById('acc-profit').innerHTML = [
+      ['فروشِ ۹۰ روز', sumPaid],
+      ['هزینه‌ها', sumExp],
+      ['سودِ ناخالص', profit]
+    ].map(function (c) {
+      var col = c[0] === 'سودِ ناخالص' ? (profit >= 0 ? 'var(--ok,#2e9e6b)' : '#e8536f') : 'inherit';
+      return '<div style="flex:1;min-width:110px;background:var(--surface,#f5f5f7);border-radius:12px;padding:10px 14px">' +
+        '<div class="hint" style="margin:0">' + c[0] + '</div>' +
+        '<div style="font-size:17px;font-weight:700;color:' + col + '">' + R.faG(c[1]) + ' <span style="font-size:12px;font-weight:400">تومان</span></div></div>';
+    }).join('');
+    renderExpenses();
+
+    /* انبار: همهٔ محصولات با فروخته‌شده و موجودیِ فعلیِ قابلِ ویرایش */
     var stock = j.stock || [];
+    var soldMap = {};
+    stock.forEach(function (s) { soldMap[s.id] = s.qty; });
     var stockBox = document.getElementById('acc-stock');
-    if (!stock.length) { stockBox.innerHTML = '<p class="hint">هنوز فروشی ثبت نشده.</p>'; return; }
-    function pname(id) {
-      var p = (data.products || []).filter(function (x) { return x.id === id; })[0];
-      return p ? (p.name || id) : id;
-    }
+    var prods = (data.products || []).filter(function (p) { return p.status !== 'hidden'; });
+    /* محصولِ فروخته‌شده‌ای که دیگر در فهرست نیست هم فقط با شمارش نشان بده */
+    Object.keys(soldMap).forEach(function (id) {
+      var inList = prods.some(function (p) { return p.id === id; });
+      if (!inList) prods.push({ id: id, name: id });
+    });
+    if (!prods.length) { stockBox.innerHTML = '<p class="hint">هنوز محصولی نساخته‌ای.</p>'; return; }
     stockBox.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
-      '<tr style="text-align:right;color:var(--ink-soft,#777)"><th style="padding:6px">محصول</th><th style="padding:6px">شناسه</th><th style="padding:6px">فروخته‌شده</th></tr>' +
-      stock.map(function (s) {
-        return '<tr style="border-top:1px solid var(--hairline,#eee)"><td style="padding:6px">' + R.esc(pname(s.id)) + '</td>' +
-          '<td style="padding:6px;direction:ltr;text-align:right;font-size:12px">' + R.esc(s.id) + '</td>' +
-          '<td style="padding:6px;font-weight:700">' + R.fa(s.qty) + '</td></tr>';
+      '<tr style="text-align:right;color:var(--ink-soft,#777)"><th style="padding:6px">محصول</th><th style="padding:6px">فروخته‌شده</th><th style="padding:6px">موجودیِ فعلی در انبار</th></tr>' +
+      prods.map(function (p) {
+        var canEdit = (data.products || []).some(function (x) { return x.id === p.id; });
+        var stockIn = canEdit
+          ? '<input type="number" inputmode="numeric" class="acc-stock-in" data-pid="' + R.esc(p.id) + '" value="' + (p.stock !== undefined && p.stock !== null ? R.esc(p.stock) : '') + '" placeholder="—" style="width:90px" dir="ltr">'
+          : '<span class="hint">—</span>';
+        return '<tr style="border-top:1px solid var(--hairline,#eee)"><td style="padding:6px">' + R.esc(p.name || p.id) + '</td>' +
+          '<td style="padding:6px;font-weight:700">' + R.fa(soldMap[p.id] || 0) + '</td>' +
+          '<td style="padding:6px">' + stockIn + '</td></tr>';
+      }).join('') + '</table>' +
+      '<p class="hint">موجودی را که بنویسی، با دکمهٔ «انتشار» در products.json ذخیره می‌شود.</p>';
+  }
+
+  /* اعدادِ فارسی/عربیِ فرم را به لاتین تبدیل کن تا محاسبه درست باشد */
+  function toEn(s) {
+    return String(s == null ? '' : s)
+      .replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); })
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); });
+  }
+
+  function expMsg(t, ok) {
+    var m = document.getElementById('exp-msg');
+    if (!m) return;
+    m.textContent = t; m.style.display = '';
+    m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+  }
+
+  function renderExpenses() {
+    var box = document.getElementById('exp-list');
+    if (!box) return;
+    if (!accExpenses.length) { box.innerHTML = '<p class="hint">هنوز هزینه‌ای ثبت نشده.</p>'; return; }
+    box.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px">' +
+      accExpenses.map(function (e, i) {
+        return '<tr style="border-top:1px solid var(--hairline,#eee)">' +
+          '<td style="padding:6px">' + R.esc(e.label) + '</td>' +
+          '<td style="padding:6px;white-space:nowrap">' + R.faG(e.amount) + ' <span class="hint">تومان</span></td>' +
+          '<td style="padding:6px" class="hint">' + (e.at ? new Date(e.at).toLocaleDateString('fa-IR') : '') + '</td>' +
+          '<td style="padding:6px;width:34px"><button class="mini-btn" data-expdel="' + i + '" title="حذف"><i data-ic="trash"></i></button></td></tr>';
       }).join('') + '</table>';
+    R.paintIcons();
+  }
+
+  /* خروجیِ CSV که اکسل مستقیم باز می‌کند (BOM برایِ فارسیِ درست) */
+  function downloadCsv(name, rows) {
+    var csv = '\uFEFF' + rows.map(function (r) {
+      return r.map(function (c) {
+        c = String(c == null ? '' : c);
+        return (c.indexOf('"') > -1 || c.indexOf(',') > -1 || c.indexOf('\n') > -1 || c.indexOf('\r') > -1)
+          ? '"' + c.replace(/"/g, '""') + '"' : c;
+      }).join(',');
+    }).join('\r\n');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+
+  function exportSalesCsv() {
+    var rows = [['کدِ سفارش', 'تاریخِ پرداخت', 'مبلغ (تومان)', 'اقلام']];
+    var any = false;
+    (accPaid || []).forEach(function (p) {
+      any = true;
+      var o = findOrder(p.code);
+      var items = o ? (o.items || []).map(function (it) { return it.name + ' × ' + it.qty; }).join(' | ') : '—';
+      rows.push([p.code, p.paidAt ? new Date(p.paidAt).toLocaleDateString('fa-IR') : '—', p.amount, items]);
+    });
+    if (!any) {
+      var m = document.getElementById('acc-msg');
+      if (m) { m.textContent = 'هنوز فروشِ تأییدشده‌ای برایِ خروجی نیست.'; m.style.display = ''; m.style.color = '#e8536f'; }
+      return;
+    }
+    downloadCsv('nina-sales-' + new Date().toISOString().slice(0, 10) + '.csv', rows);
+  }
+
+  function exportExpensesCsv() {
+    var rows = [['عنوان', 'مبلغ (تومان)', 'تاریخ']];
+    accExpenses.forEach(function (e) {
+      rows.push([e.label, e.amount, e.at ? new Date(e.at).toLocaleDateString('fa-IR') : '—']);
+    });
+    downloadCsv('nina-expenses-' + new Date().toISOString().slice(0, 10) + '.csv', rows);
   }
 
 
@@ -1480,6 +1580,46 @@
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
     on('syncAccounting', 'click', function () { loadAccounting(false); });
+    on('salesCsv', 'click', exportSalesCsv);
+    on('expCsv', 'click', exportExpensesCsv);
+    on('expAdd', 'click', function () {
+      var label = (get('exp-label') || '').trim();
+      var amount = Math.round(Number(toEn(get('exp-amount'))) || 0);
+      if (!label) { expMsg('عنوانِ هزینه را بنویس.', false); return; }
+      if (!amount || amount <= 0) { expMsg('مبلغ را درست بنویس (تومان).', false); return; }
+      accExpenses.push({ label: label, amount: amount, at: Date.now() });
+      set('exp-label', ''); set('exp-amount', '');
+      renderExpenses();
+      expMsg('اضافه شد — برایِ ماندگاری، «ذخیرهٔ هزینه‌ها» را بزن.', true);
+    });
+    on('expSave', 'click', function () {
+      var tk = adminToken();
+      if (!tk) { expMsg('توکنِ مدیر را در تبِ سفارش‌ها ذخیره کن.', false); return; }
+      expMsg('در حالِ ذخیره…', true);
+      window.NinaAPI.adminPutContent(tk, 'expenses', accExpenses).then(function () {
+        expMsg('هزینه‌ها ذخیره شد. ✅', true);
+      }).catch(function (e) { expMsg('نشد: ' + e.message, false); });
+    });
+    /* حذفِ یک هزینه (تفویضِ رویداد، چون فهرست هر بار ساخته می‌شود) */
+    var expList = document.getElementById('exp-list');
+    if (expList) expList.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-expdel]');
+      if (!b) return;
+      var i = Number(b.dataset.expdel);
+      if (i > -1 && i < accExpenses.length) { accExpenses.splice(i, 1); renderExpenses(); }
+    });
+    /* نوشتنِ موجودیِ فعلی هر محصول (با «انتشار» در products.json ذخیره می‌شود) */
+    var stockBox = document.getElementById('acc-stock');
+    if (stockBox) stockBox.addEventListener('change', function (e) {
+      var inp = e.target.closest('.acc-stock-in');
+      if (!inp) return;
+      var p = (data.products || []).filter(function (x) { return x.id === inp.dataset.pid; })[0];
+      if (!p) return;
+      var raw = toEn(inp.value).trim();
+      if (raw === '') { delete p.stock; }
+      else { var v = Math.max(0, Math.round(Number(raw) || 0)); p.stock = v; inp.value = v; }
+      saveLocal(); markDirty('products');
+    });
     /* توکنِ ذخیره‌شده در کادر بنشیند */
     try {
       var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
