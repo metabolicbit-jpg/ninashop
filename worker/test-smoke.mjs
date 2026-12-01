@@ -153,7 +153,7 @@ const r14 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms'
   body: JSON.stringify({ text: 'بانک ملت: واریز به کارت ۶۲۳۵… مبلغ ۱۸۶٬۰۵۵ تومان …' })
 }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 const j14 = await r14.json();
-check('پیامکِ هم‌مبلغ → سفارشِ درست تأیید شد', r14.status === 200 && j14.ok && j14.matched === 'N-TEST01' && j14.amount === 186055, JSON.stringify(j14));
+check('پیامکِ هم‌مبلغ → سفارشِ درست تأیید شد', r14.status === 200 && j14.ok && j14.matches && j14.matches.length === 1 && j14.matches[0].code === 'N-TEST01' && j14.matches[0].amount === 186055, JSON.stringify(j14));
 check('کاهشِ موجودی در stock_ledger اجرا شد', calls.some(c => c.sql.startsWith('INSERT OR IGNORE INTO stock_ledger')), JSON.stringify(calls));
 check('UPDATE با paid_via=sms اجرا شد', calls.some(c => c.sql.startsWith('UPDATE') && c.sql.includes("status='paid'")), JSON.stringify(calls));
 
@@ -163,6 +163,26 @@ const r15 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms'
 }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 const j15 = await r15.json();
 check('پیامکِ بی‌تطبیق → ok:false با دلیل', r15.status === 200 && j15.ok === false && j15.reason, JSON.stringify(j15));
+
+/* ۹: چند پیامکِ همزمان — یک ریالی و یک تومانی، هرکدام برایِ یک سفارش */
+calls.length = 0;
+globalThis.__openOrders = [
+  { code: 'N-TEST01', pricing: JSON.stringify({ payAmount: 186055 }) },
+  { code: 'N-TEST02', pricing: JSON.stringify({ payAmount: 245000 }) }
+];
+globalThis.__firstRow = { status: 'sent', stock_done: 0, items: '[{"id":"p1","qty":1}]' };
+const r16 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ text: 'بانک ملت: واریز ۱٬۸۶۰٬۵۵۰ ریال به کارت … ||| بانک سامان: واریز ۲۴۵٬۰۰۰ تومان …' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j16 = await r16.json();
+check('دو پیامکِ همزمان (ریال+تومان) → هر دو سفارش تأیید شد',
+  r16.status === 200 && j16.ok && j16.matches && j16.matches.length === 2 &&
+  j16.matches.some(m => m.code === 'N-TEST01' && m.amount === 186055) &&
+  j16.matches.some(m => m.code === 'N-TEST02' && m.amount === 245000) &&
+  (!j16.unmatched || j16.unmatched.length === 0), JSON.stringify(j16));
+check('دو کاهشِ موجودی در stock_ledger اجرا شد',
+  calls.filter(c => c.sql.startsWith('INSERT OR IGNORE INTO stock_ledger')).length >= 2, JSON.stringify(calls));
 globalThis.__openOrders = null;
 globalThis.__firstRow = null;
 

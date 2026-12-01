@@ -686,6 +686,19 @@
         data.orders.push(r);
       });
       piiSave(pii);
+      /* نوتیفیکیشنِ تأییدِ پرداخت: سفارش‌هایی که از دفعهٔ قبل تازه paid شده‌اند */
+      try {
+        if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+      } catch (e) {}
+      try {
+        var nowPaid = remote.filter(function (o) { return o.status === 'paid'; }).map(function (o) { return o.code; });
+        var prev = null;
+        try { prev = JSON.parse(sessionStorage.getItem('nina_seen_paid') || 'null'); } catch (e) {}
+        if (prev) {
+          nowPaid.forEach(function (c) { if (prev.indexOf(c) === -1) notifyPaid(c); });
+        }
+        try { sessionStorage.setItem('nina_seen_paid', JSON.stringify(nowPaid)); } catch (e) {}
+      } catch (e) {}
       saveLocal(); renderOrders();
       say(R.fa(remote.length) + ' سفارش از سرور خوانده و هم‌گام شد.', true);
       return true;
@@ -693,6 +706,31 @@
       say('هم‌گام‌سازی با سرور نشد: ' + e.message, false);
       return false;
     });
+  }
+
+  /* نوتیفیکیشنِ تأییدِ پرداخت: پیامِ شناور در پنل + نوتیفیکیشنِ مرورگر */
+  function notifyPaid(code) {
+    var o = findOrder(code);
+    var amount = o && o.pricing && o.pricing.payAmount ? R.faG(o.pricing.payAmount) : '';
+    var t = 'پرداختِ سفارشِ ' + code + (amount ? ' به مبلغِ ' + amount + ' تومان' : '') + ' تأیید شد.';
+    try {
+      var d = document.getElementById('nina-toast');
+      if (!d) {
+        d = document.createElement('div');
+        d.id = 'nina-toast';
+        d.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999;background:#1f2937;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;max-width:280px;box-shadow:0 4px 14px rgba(0,0,0,.25);line-height:1.8;';
+        document.body.appendChild(d);
+      }
+      d.textContent = t;
+      d.style.display = '';
+      clearTimeout(d.__t);
+      d.__t = setTimeout(function () { d.style.display = 'none'; }, 6000);
+    } catch (e) {}
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('نینا شاپ — تأییدِ پرداخت', { body: t, dir: 'rtl', lang: 'fa' });
+      }
+    } catch (e) {}
   }
 
   function statusFilePath(code) { return 'data/order-status/' + encodeURIComponent(code) + '.json'; }
@@ -1376,10 +1414,22 @@
       if (!window.NinaAPI) { say('پلِ API بارگذاری نشده است.', false); return; }
       say('در حالِ تطبیق…', true);
       window.NinaAPI.adminSms(tk, text).then(function (j) {
-        if (j && j.ok && j.matched) {
-          say('سفارشِ ' + R.fa(j.matched) + ' با مبلغِ ' + R.faG(j.amount) + ' خودکار «تأیید شد» و موجودی کم شد.', true);
+        if (j && j.ok && j.matches && j.matches.length) {
+          var lines = j.matches.map(function (mm) {
+            return 'سفارشِ ' + R.fa(mm.code) + ' با مبلغِ ' + R.faG(mm.amount) + ' «تأیید شد» و موجودی کم شد.';
+          });
+          if (j.unmatched && j.unmatched.length) {
+            lines.push('این مبالغ با سفارشِ بازی نخورد: ' + j.unmatched.map(function (a) { return R.faG(a); }).join('، '));
+          }
+          say(lines.join(' \u2022 '), true);
           document.getElementById('smsText').value = '';
           syncOrders(true);
+        } else if (j && j.ok === false) {
+          var t = (j.reason || 'تطبیقی پیدا نشد.');
+          if (j.unmatched && j.unmatched.length) {
+            t += ' مبالغِ پیدا‌شده: ' + j.unmatched.map(function (a) { return R.faG(a); }).join('، ');
+          }
+          say(t, false);
         } else {
           say((j && j.reason) || 'تطبیقی پیدا نشد.', false);
         }

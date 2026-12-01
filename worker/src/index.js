@@ -273,25 +273,41 @@ export default {
            سفارش‌هایِ باز تطبیق می‌دهد و سفارشِ خورده را «تأیید شد» می‌کند.
            صفحهٔ مشتری که هر ۳۰ ثانیه وضعیت را می‌خواند، بلافاصله می‌بیند. */
         if (path === '/api/admin/sms' && request.method === 'POST') {
+          /* چند پیامکِ همزمان: مدیر می‌تواند چند پیامکِ بانکی (ریال یا تومان)
+             را با هم بچسباند؛ هر مبلغی که با مبلغِ انگشت‌نگارِ یک سفارشِ باز
+             بخورد همان‌جا تأیید می‌شود و گزارشِ کامل برمی‌گردد. هر مبلغ فقط
+             یک سفارش را تأیید می‌کند و هر سفارش هم فقط یک‌بار. */
           const body = await request.json().catch(() => null);
           const text = body && body.text ? String(body.text) : '';
           if (!text.trim()) return json({ error: 'متنِ پیامک خالی است' }, 400, origin);
-          if (text.length > 2000) return json({ error: 'متنِ پیامک خیلی بلند است' }, 400, origin);
+          if (text.length > 8000) return json({ error: 'متن خیلی بلند است' }, 400, origin);
           const cands = smsAmounts(text);
           if (!cands.length) return json({ ok: false, reason: 'در متنِ پیامک مبلغی پیدا نشد' }, 200, origin);
           const { results } = await env.DB.prepare(
             "SELECT code, pricing FROM orders WHERE status IN ('created','sent') ORDER BY created_at DESC LIMIT 100"
           ).all();
+          const open = (results || []).map(function (row) {
+            let p = null; try { p = JSON.parse(row.pricing); } catch (e) {}
+            return { code: row.code, pay: p ? p.payAmount : null, taken: false };
+          });
+          const matches = [], unmatched = [];
           for (const amt of cands) {
-            for (const row of (results || [])) {
-              let p = null; try { p = JSON.parse(row.pricing); } catch (e) {}
-              if (p && p.payAmount === amt) {
-                const r = await markPaid(env, row.code, 'sms');
-                return json({ ok: true, matched: row.code, amount: amt, status: r && r.status }, 200, origin);
-              }
+            const hit = open.find(function (o) { return !o.taken && o.pay === amt; });
+            if (hit) {
+              hit.taken = true;
+              const r = await markPaid(env, hit.code, 'sms');
+              matches.push({ code: hit.code, amount: amt, status: r && r.status });
+            } else {
+              unmatched.push(amt);
             }
           }
-          return json({ ok: false, reason: 'هیچ سفارشِ بازی با این مبلغ پیدا نشد' }, 200, origin);
+          /* شمارهٔ ریالیِ همان واریزِ تأییدشده را از «نخورده‌ها» حذف کن */
+          const paidAmts = matches.map(function (m) { return m.amount; });
+          const cleanUnmatched = unmatched.filter(function (a) {
+            return paidAmts.indexOf(a) === -1 && paidAmts.indexOf(a * 10) === -1 && paidAmts.indexOf(a / 10) === -1;
+          });
+          if (!matches.length) return json({ ok: false, reason: 'هیچ سفارشِ بازی با این مبالغ پیدا نشد', unmatched: cleanUnmatched }, 200, origin);
+          return json({ ok: true, matches: matches, unmatched: cleanUnmatched }, 200, origin);
         }
 
         if (path === '/api/admin/orders' && request.method === 'GET') {
