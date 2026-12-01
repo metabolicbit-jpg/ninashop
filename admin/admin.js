@@ -240,6 +240,28 @@
   }
 
   /* ---------- عکس: فشرده‌سازیِ در مرورگر ---------- */
+  /* مثلِ compressImage ولی خروجیِ PNG تا شفافیتِ عکسِ بنر از بین نرود */
+  function compressImagePNG(file, maxSide) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          var w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+          var cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL('image/png').split(',')[1]);
+        };
+        img.onerror = function () { reject(new Error('عکس خوانده نشد')); };
+        img.src = fr.result;
+      };
+      fr.onerror = function () { reject(new Error('فایل خوانده نشد')); };
+      fr.readAsDataURL(file);
+    });
+  }
+
   function compressImage(file, maxSide, quality) {
     return new Promise(function (resolve, reject) {
       var fr = new FileReader();
@@ -254,8 +276,7 @@
           resolve(cv.toDataURL('image/jpeg', quality).split(',')[1]);
         };
         img.onerror = function () { reject(new Error('عکس خوانده نشد')); };
-        img.src = fr.result;
-      };
+        img.src = fr.result;      };
       fr.onerror = function () { reject(new Error('فایل خوانده نشد')); };
       fr.readAsDataURL(file);
     });
@@ -668,7 +689,7 @@
           var f = e.target.files[0];
           if (!f) return;
           if (!/^image\//.test(f.type)) { msg('pubMsg', 'فقط فایلِ عکس.', false); return; }
-          compressImage(f, 1200, 0.82).then(function (b64) {
+          compressImagePNG(f, 1200).then(function (b64) {
             pendingBannerImg[idx] = b64; bannerImgRemoved[idx] = false;
             setBannerPreview(idx, b64, null, true);
           }).catch(function (err) { msg('pubMsg', err.message, false); });
@@ -701,7 +722,7 @@
       };
       if (bannerImgRemoved[i]) { b.image = ''; b.imgVer = ''; }
       if (pendingBannerImg[i]) {
-        var path = 'assets/banners/banner-' + n + '.jpg';
+        var path = 'assets/banners/banner-' + n + '.png';
         pendingUploads.push({ path: path, base64: pendingBannerImg[i] });
         b.image = path; b.imgVer = Date.now();
       }
