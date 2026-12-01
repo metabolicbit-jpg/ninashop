@@ -2,6 +2,10 @@ name = "banooi"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
 
+# متغیرها و Secretهایی که در داشبورد ساخته می‌شوند با هر deploy حذف
+# نشوند (رفتارِ پیش‌فرضِ wrangler، متغیرهایِ داشبورد را پاک می‌کند).
+keep_vars = true
+
 # دامنهٔ API: با هر deploy، خودکار ساخته/ترمیم می‌شود تا اتصالِ
 # api.banooi.ir به Worker دیگر به رکوردهایِ DNSِ داشبورد وابسته نماند.
 routes = [
