@@ -624,6 +624,92 @@
     set('s-instagram', c.instagram); set('s-telegram', c.telegram);
     set('s-whatsapp', c.whatsapp); set('s-phone', c.phone);
     fillPaymentsForm();
+    fillBanners();
+  }
+
+  /* ---------- بنرهایِ صفحهٔ اصلی: ۳ کارتِ رنگی با عکس و متنِ قابلِ تنظیم ---------- */
+  var pendingBannerImg = [null, null, null];
+  var bannerImgRemoved = [false, false, false];
+
+  function fillBanners() {
+    var box = document.getElementById('bannerBlocks');
+    if (!box) return;
+    var list = (data.site.banners || []);
+    var html = '';
+    for (var i = 0; i < 3; i++) {
+      var b = list[i] || {};
+      var n = i + 1;
+      html += '<div class="banner-edit">' +
+        '<div class="field-row">' +
+          '<div class="field"><label>عنوانِ کارتِ ' + R.fa(n) + '</label><input id="b-title-' + n + '"></div>' +
+          '<div class="field"><label>متنِ کوچک</label><input id="b-sub-' + n + '"></div>' +
+        '</div>' +
+        '<div class="field"><label>لینک (مثلِ category.html?id=شُرت زنانه)</label><input id="b-link-' + n + '" dir="ltr"></div>' +
+        '<div class="field"><label>عکسِ کارت (محصولات رویِ قفسه — PNGِ شفاف بهتر است)</label>' +
+          '<div class="banner-img-row">' +
+            '<img id="b-prev-' + n + '" class="banner-prev" alt="" hidden>' +
+            '<label class="banner-upload"><i data-ic="upload"></i> انتخابِ عکس' +
+              '<input type="file" id="b-image-' + n + '" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer">' +
+            '</label>' +
+            '<button type="button" class="btn btn-sm" id="b-remove-' + n + '">حذفِ عکس</button>' +
+          '</div></div>' +
+        '</div>';
+    }
+    box.innerHTML = html;
+    for (var j = 0; j < 3; j++) {
+      var bb = list[j] || {};
+      var nn = j + 1;
+      set('b-title-' + nn, bb.title); set('b-sub-' + nn, bb.sub); set('b-link-' + nn, bb.link);
+      pendingBannerImg[j] = null; bannerImgRemoved[j] = false;
+      setBannerPreview(j, bb.image, bb.imgVer);
+      (function (idx) {
+        var n2 = idx + 1;
+        on('b-image-' + n2, 'change', function (e) {
+          var f = e.target.files[0];
+          if (!f) return;
+          if (!/^image\//.test(f.type)) { msg('pubMsg', 'فقط فایلِ عکس.', false); return; }
+          compressImage(f, 1200, 0.82).then(function (b64) {
+            pendingBannerImg[idx] = b64; bannerImgRemoved[idx] = false;
+            setBannerPreview(idx, b64, null, true);
+          }).catch(function (err) { msg('pubMsg', err.message, false); });
+        });
+        on('b-remove-' + n2, 'click', function () {
+          pendingBannerImg[idx] = null; bannerImgRemoved[idx] = true;
+          setBannerPreview(idx, null);
+        });
+      })(j);
+    }
+  }
+  function setBannerPreview(idx, src, ver, isB64) {
+    var img = document.getElementById('b-prev-' + (idx + 1));
+    if (!img) return;
+    if (!src) { img.hidden = true; img.removeAttribute('src'); return; }
+    img.src = isB64 ? src : src + (ver ? '?v=' + ver : '');
+    img.hidden = false;
+  }
+  function saveBanners() {
+    var cur = (data.site.banners || []);
+    var arr = [];
+    for (var i = 0; i < 3; i++) {
+      var n = i + 1;
+      var b = {
+        title: get('b-title-' + n),
+        sub: get('b-sub-' + n),
+        link: get('b-link-' + n),
+        image: (cur[i] && cur[i].image) || '',
+        imgVer: (cur[i] && cur[i].imgVer) || ''
+      };
+      if (bannerImgRemoved[i]) { b.image = ''; b.imgVer = ''; }
+      if (pendingBannerImg[i]) {
+        var path = 'assets/banners/banner-' + n + '.jpg';
+        pendingUploads.push({ path: path, base64: pendingBannerImg[i] });
+        b.image = path; b.imgVer = Date.now();
+      }
+      arr.push(b);
+    }
+    data.site.banners = arr;
+    saveLocal(); markDirty('site');
+    msg('pubMsg', 'بنرها ذخیره شد. برای دیدن در سایت، «انتشار» را بزن.', true);
   }
   function saveSite() {
     data.site.name = get('s-name') || 'نینا شاپ';
@@ -1755,6 +1841,7 @@
     on('saveSite', 'click', saveSite);
     on('saveChannels', 'click', saveChannels);
     on('savePayments', 'click', savePayments);
+    on('saveBanners', 'click', saveBanners);
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
     /* زیرِ تب‌هایِ حسابداری: فروش / هزینه و سود / انبار

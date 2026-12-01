@@ -91,6 +91,14 @@
     .chart-toggle button.active { background: var(--accent); color: var(--accent-ink); }
     .chart-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; font-size: .75rem; color: var(--muted); }
     .chart-legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-left: 5px; }
+    .banner-edit { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+    .banner-img-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .banner-prev { width: 84px; height: 56px; object-fit: contain; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+    .banner-upload {
+      position: relative; display: inline-flex; align-items: center; gap: 6px;
+      background: var(--surface); border: 1px dashed var(--line); border-radius: 12px;
+      padding: 9px 14px; font-size: .8rem; font-weight: 700; color: var(--accent); cursor: pointer; overflow: hidden;
+    }
   </style>
 </head>
 <body class="admin-body">
@@ -267,6 +275,13 @@
           </div>
           <div class="field"><label>یادداشتِ نمایشی در صفحهٔ پرداخت (اختیاری)</label><input id="p-note" placeholder="مثلاً: ساعتِ پاسخگویی…"></div>
           <button class="btn btn-primary btn-sm" id="savePayments"><i data-ic="save"></i> ذخیره</button>
+        </div>
+        <div class="panel-card">
+          <h3><i data-ic="shirt"></i> بنرهایِ صفحهٔ اصلی (۳ کارتِ رنگی)</h3>
+          <p class="hint">عنوان، متنِ کوچک، لینک و عکسِ هر کارت را اینجا تنظیم کن. عکسِ پس‌زمینه‌شفاف (PNG) قشنگ‌ترین می‌شود. اگر عکس ندهی، کارت فقط با متن ساخته می‌شود. لینکِ یک دسته مثلاً:</p>
+          <p class="hint" dir="ltr">category.html?id=شُرت زنانه</p>
+          <div id="bannerBlocks"></div>
+          <button class="btn btn-primary btn-sm" id="saveBanners"><i data-ic="save"></i> ذخیرهٔ بنرها</button>
         </div>
       </section>
 

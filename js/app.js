@@ -128,16 +128,37 @@
   function renderCatBanners() {
     var box = document.getElementById('catBanners');
     if (!box) return;
-    var counts = {};
-    products.forEach(function (p) {
-      if (p.status !== 'hidden' && p.category) counts[p.category] = (counts[p.category] || 0) + 1;
-    });
-    var cats = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 3);
-    if (!cats.length) { box.style.display = 'none'; return; }
-    box.innerHTML = cats.map(function (c, i) {
-      return '<a class="cat-banner b' + (i + 1) + '" href="category.html?id=' + encodeURIComponent(c) + '">' +
-        '<span class="cb-txt"><b>' + R.esc(c) + '</b><small>' + R.fa(counts[c]) + ' محصول</small></span>' +
-        '<span class="cb-go">' + R.icon('chevron-left') + '</span></a>';
+    /* اول تنظیمِ پنل (site.banners)، اگر خالی بود خودکار از دسته‌ها */
+    var conf = ((site && site.banners) || []).filter(function (b) { return b && (b.title || b.image); });
+    var list;
+    if (conf.length) {
+      list = conf.slice(0, 3);
+    } else {
+      var counts = {};
+      products.forEach(function (p) {
+        if (p.status !== 'hidden' && p.category) counts[p.category] = (counts[p.category] || 0) + 1;
+      });
+      list = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).slice(0, 3).map(function (c) {
+        var first = products.filter(function (p) { return p.status !== 'hidden' && p.category === c; })[0];
+        return {
+          title: c, sub: R.fa(counts[c]) + ' محصول',
+          link: 'category.html?id=' + encodeURIComponent(c),
+          image: (first && first.image) || '', imgVer: first && first.imgVer
+        };
+      });
+    }
+    if (!list.length) { box.style.display = 'none'; return; }
+    var HEARTS = '<svg viewBox="0 0 120 120" fill="none" stroke="rgba(255,255,255,.30)" stroke-width="2.5" stroke-linejoin="round"><path d="M60 96C38 78 22 62 22 44a20 20 0 0 1 38-8 20 20 0 0 1 38 8c0 18-16 34-38 52z"/><path d="M30 34c-8 2-14 8-14 16" opacity=".6"/></svg>';
+    box.innerHTML = list.map(function (b, i) {
+      var img = b.image
+        ? '<img src="' + R.esc(b.image) + (b.imgVer ? '?v=' + b.imgVer : '') + '" alt="" loading="lazy">'
+        : '';
+      return '<a class="cat-banner2 b' + (i + 1) + '" href="' + R.esc(b.link || '#') + '" aria-label="' + R.esc(b.title || '') + '">' +
+        '<span class="cb-deco" aria-hidden="true">' + HEARTS + '</span>' +
+        '<span class="cb-head"><b>' + R.esc(b.title || '') + '</b>' +
+          (b.sub ? '<small>' + R.esc(b.sub) + '</small>' : '') +
+          '<span class="cb-btn">خرید کنید ' + R.icon('chevron-left') + '</span></span>' +
+        '<span class="cb-shelf">' + img + '</span></a>';
     }).join('');
   }
 
