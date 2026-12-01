@@ -58,6 +58,10 @@
     adminSms: function (token, text) {
       return request('POST', '/api/admin/sms', { text: text }, token);
     },
+    /* حسابداری: فروشِ تأییدشدهٔ ۹۰ روز + انبار */
+    adminAccounting: function (token) {
+      return request('GET', '/api/admin/accounting', null, token);
+    },
 
     /* ---------- محتوا (فاز ۲) ---------- */
     /* خواندنِ عمومیِ محتوایِ منتشرشده؛ ۴۰۴ یعنی هنوز در D1 نیست (fallback به فایل) */

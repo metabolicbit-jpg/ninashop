@@ -186,6 +186,17 @@ check('دو کاهشِ موجودی در stock_ledger اجرا شد',
 globalThis.__openOrders = null;
 globalThis.__firstRow = null;
 
+/* ۱۰: حسابداری (فروشِ تأییدشده + انبار) */
+globalThis.__openOrders = [{ code: 'N-TEST01', pricing: JSON.stringify({ payAmount: 186055 }), paid_at: Date.now() }];
+const r17 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/accounting', { headers: H }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('حسابداری بدونِ توکن → 401', r17.status === 401, String(r17.status));
+const r18 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/accounting', {
+  headers: Object.assign({}, H, { Authorization: 'Bearer test-token' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j18 = await r18.json();
+check('حسابداری → فروشِ تأییدشده برگشت', r18.status === 200 && j18.ok && j18.paid && j18.paid.length === 1 && j18.paid[0].amount === 186055 && j18.paid[0].code === 'N-TEST01', JSON.stringify(j18));
+check('حسابداری → انبار و شمارشِ وضعیت‌ها برگشت', Array.isArray(j18.stock) && j18.counts && typeof j18.counts === 'object', JSON.stringify(j18));
+globalThis.__openOrders = null;
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');
 process.exit(fail ? 1 : 0);

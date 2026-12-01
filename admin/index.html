@@ -47,6 +47,7 @@
         <button class="admin-tab" data-pane="faq">پرسش‌ها</button>
         <button class="admin-tab" data-pane="categories">دسته‌ها</button>
         <button class="admin-tab" data-pane="orders">سفارش‌ها</button>
+        <button class="admin-tab" data-pane="accounting">حسابداری</button>
         <button class="admin-tab" data-pane="publish">انتشار</button>
       </div>
 
@@ -208,6 +209,27 @@
             <p class="hint">در MacroDroid: Macro → + → Trigger: SMS Received (Sender: بانکِ تو) → Action: HTTP Request → RequestMethod: POST، URL همان آدرسِ بالا، Headers همان هدر، Body همان JSON. به‌جای ADMIN_TOKEN، توکنِ واقعی‌ات را بگذار و قالب را ذخیره کن. از آن پس هر واریزیِ هم‌مبلغ با یک سفارشِ باز، همان لحظه آن سفارش را تأیید می‌کند.</p>
           </details>
           <div id="ordersList"><p class="hint">هنوز سفارشی ثبت نشده.</p></div>
+        </div>
+      </section>
+
+      <!-- حسابداری -->
+      <section class="admin-pane" id="pane-accounting">
+        <div class="panel-card">
+          <h3><i data-ic="bag"></i> فروشِ تأییدشده</h3>
+          <div class="field-row">
+            <button class="btn btn-primary btn-sm" id="syncAccounting"><i data-ic="rotate"></i> به‌روزرسانی</button>
+          </div>
+          <p class="hint" id="acc-msg" style="display:none"></p>
+          <div id="acc-cards" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"></div>
+          <h4>۱۴ روزِ اخیر</h4>
+          <div id="acc-days" style="margin:8px 0 16px"></div>
+          <h4>ماهانه (۶ ماهِ اخیر)</h4>
+          <div id="acc-months" style="margin:8px 0"></div>
+        </div>
+        <div class="panel-card">
+          <h3><i data-ic="box"></i> انبار — فروخته‌شده‌ها</h3>
+          <p class="hint">تعدادِ فروخته‌شدهٔ هر محصول (از تأییدِ پرداخت تا الان). موجودیِ فعلی را باید با این جمع و شمارشِ دستیِ انبار به‌روز نگه داری.</p>
+          <div id="acc-stock"><p class="hint">هنوز فروشی ثبت نشده.</p></div>
         </div>
       </section>
 

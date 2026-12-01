@@ -331,6 +331,32 @@ export default {
           return json({ orders: orders }, 200, origin);
         }
 
+        /* ---------- حسابداری: فروشِ تأییدشده و انبار ----------
+           فقط خواندن: واریزی‌هایِ تأییدشدهٔ ۹۰ روزِ اخیر (برایِ نمودارِ
+           روزانه/ماهانه در پنل) + جمعِ فروخته‌شده‌ها از stock_ledger. */
+        if (path === '/api/admin/accounting' && request.method === 'GET') {
+          const since = Date.now() - 90 * 86400000;
+          const { results: paidRows } = await env.DB.prepare(
+            "SELECT code, pricing, paid_at FROM orders WHERE status IN ('paid','shipped') AND paid_at >= ?1 ORDER BY paid_at DESC LIMIT 1000"
+          ).bind(since).all();
+          const { results: stockRows } = await env.DB.prepare(
+            'SELECT product_id, SUM(qty) AS qty FROM stock_ledger GROUP BY product_id ORDER BY qty DESC LIMIT 500'
+          ).all();
+          const { results: statusRows } = await env.DB.prepare('SELECT status, COUNT(*) AS n FROM orders GROUP BY status').all();
+          const paid = (paidRows || []).map(function (o) {
+            let p = null; try { p = JSON.parse(o.pricing); } catch (e) {}
+            return { code: o.code, paidAt: o.paid_at || 0, amount: p ? (p.payAmount || 0) : 0 };
+          });
+          const counts = {};
+          (statusRows || []).forEach(function (r) { counts[r.status] = r.n; });
+          return json({
+            ok: true,
+            paid: paid,
+            stock: (stockRows || []).map(function (s) { return { id: s.product_id, qty: s.qty }; }),
+            counts: counts
+          }, 200, origin);
+        }
+
         const mAdmin = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)$/);
         if (mAdmin && request.method === 'PATCH') {
           const body = await request.json().catch(() => ({}));

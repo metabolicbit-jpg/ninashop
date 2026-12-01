@@ -735,6 +735,102 @@
 
   function statusFilePath(code) { return 'data/order-status/' + encodeURIComponent(code) + '.json'; }
 
+  /* ---------- حسابداری: فروشِ تأییدشده و انبار ---------- */
+  function accSum(paid, from, to) {
+    var s = 0, n = 0;
+    (paid || []).forEach(function (p) {
+      if (p.paidAt >= from && (!to || p.paidAt < to)) { s += p.amount; n++; }
+    });
+    return { sum: s, n: n };
+  }
+
+  function loadAccounting(silent) {
+    var m = document.getElementById('acc-msg');
+    function say(t, ok) {
+      if (!m || silent) return;
+      m.textContent = t; m.style.display = '';
+      m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+    }
+    if (!window.NinaAPI) { say('پلِ API بارگذاری نشده است.', false); return; }
+    var tk = adminToken();
+    if (!tk) { say('توکنِ مدیر را در تبِ سفارش‌ها ذخیره کن.', false); return; }
+    say('در حالِ خواندن…', true);
+    window.NinaAPI.adminAccounting(tk).then(function (j) {
+      if (!j || !j.ok) { say((j && j.error) || 'خواندن از سرور نشد.', false); return; }
+      renderAccounting(j);
+      say('به‌روز شد.', true);
+    }).catch(function (e) { say('نشد: ' + e.message, false); });
+  }
+
+  function renderAccounting(j) {
+    var paid = j.paid || [];
+    var now = Date.now();
+    var dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+    var cards = [
+      ['امروز', accSum(paid, dayStart.getTime())],
+      ['۷ روزِ اخیر', accSum(paid, now - 7 * 86400000)],
+      ['۳۰ روزِ اخیر', accSum(paid, now - 30 * 86400000)],
+      ['کلِ ۹۰ روز', accSum(paid, 0)]
+    ];
+    document.getElementById('acc-cards').innerHTML = cards.map(function (c) {
+      return '<div style="flex:1;min-width:130px;background:var(--surface,#f5f5f7);border-radius:12px;padding:10px 14px">' +
+        '<div class="hint" style="margin:0">' + c[0] + '</div>' +
+        '<div style="font-size:18px;font-weight:700">' + R.faG(c[1].sum) + ' <span style="font-size:12px;font-weight:400">تومان</span></div>' +
+        '<div class="hint" style="margin:0">' + R.fa(c[1].n) + ' سفارش</div></div>';
+    }).join('');
+
+    /* ۱۴ روزِ اخیر: نمودارِ میله‌ایِ ساده */
+    var days = [];
+    for (var i = 13; i >= 0; i--) {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+      var nxt = d.getTime() + 86400000;
+      days.push({ label: d.toLocaleDateString('fa-IR', { day: 'numeric', month: 'short' }), s: accSum(paid, d.getTime(), nxt).sum });
+    }
+    var maxD = Math.max.apply(null, days.map(function (x) { return x.s; }).concat([1]));
+    document.getElementById('acc-days').innerHTML =
+      '<div style="display:flex;align-items:flex-end;gap:4px;height:110px">' +
+      days.map(function (x) {
+        var h = Math.max(4, Math.round(x.s / maxD * 100));
+        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px" title="' + R.esc(x.label) + ': ' + R.faG(x.s) + ' تومان">' +
+          '<div style="width:100%;max-width:26px;height:' + h + '%;background:var(--brand,#b04a6a);border-radius:4px 4px 0 0"></div>' +
+          '<div class="hint" style="font-size:10px;margin:0;white-space:nowrap">' + x.label + '</div></div>';
+      }).join('') + '</div>';
+
+    /* ۶ ماهِ اخیر با تقویمِ شمسیِ مرورگر */
+    var months = [];
+    var cur = new Date(); cur.setDate(1); cur.setHours(0, 0, 0, 0);
+    for (var k = 5; k >= 0; k--) {
+      var d0 = new Date(cur); d0.setMonth(d0.getMonth() - k);
+      var d1 = new Date(d0); d1.setMonth(d1.getMonth() + 1);
+      months.push({ label: d0.toLocaleDateString('fa-IR', { month: 'long', year: 'numeric' }), s: accSum(paid, d0.getTime(), d1.getTime()).sum });
+    }
+    var maxM = Math.max.apply(null, months.map(function (x) { return x.s; }).concat([1]));
+    document.getElementById('acc-months').innerHTML = months.map(function (x) {
+      return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0">' +
+        '<div class="hint" style="width:90px;margin:0;white-space:nowrap">' + x.label + '</div>' +
+        '<div style="flex:1;background:var(--surface,#f5f5f7);border-radius:6px;height:16px;overflow:hidden">' +
+        '<div style="width:' + Math.round(x.s / maxM * 100) + '%;height:100%;background:var(--brand,#b04a6a);border-radius:6px"></div>' +
+        '</div><div style="width:110px;text-align:left;font-size:13px">' + R.faG(x.s) + '</div></div>';
+    }).join('');
+
+    /* انبار: نامِ محصول از همان دادهٔ پنل */
+    var stock = j.stock || [];
+    var stockBox = document.getElementById('acc-stock');
+    if (!stock.length) { stockBox.innerHTML = '<p class="hint">هنوز فروشی ثبت نشده.</p>'; return; }
+    function pname(id) {
+      var p = (data.products || []).filter(function (x) { return x.id === id; })[0];
+      return p ? (p.name || id) : id;
+    }
+    stockBox.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+      '<tr style="text-align:right;color:var(--ink-soft,#777)"><th style="padding:6px">محصول</th><th style="padding:6px">شناسه</th><th style="padding:6px">فروخته‌شده</th></tr>' +
+      stock.map(function (s) {
+        return '<tr style="border-top:1px solid var(--hairline,#eee)"><td style="padding:6px">' + R.esc(pname(s.id)) + '</td>' +
+          '<td style="padding:6px;direction:ltr;text-align:right;font-size:12px">' + R.esc(s.id) + '</td>' +
+          '<td style="padding:6px;font-weight:700">' + R.fa(s.qty) + '</td></tr>';
+      }).join('') + '</table>';
+  }
+
+
   function findOrder(code) {
     return (data.orders || []).filter(function (o) { return o.code === code; })[0] || null;
   }
@@ -1272,6 +1368,7 @@
       var bn = document.querySelectorAll('.bottom-nav a');
       bn.forEach(function (a) { a.classList.toggle('active', a.dataset.pane === name); });
       if (name === 'orders') renderOrders();
+      if (name === 'accounting') loadAccounting(true);
       document.getElementById('pane-' + name).scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     document.querySelectorAll('.admin-tab').forEach(function (tab) {
@@ -1382,6 +1479,7 @@
     on('savePayments', 'click', savePayments);
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
+    on('syncAccounting', 'click', function () { loadAccounting(false); });
     /* توکنِ ذخیره‌شده در کادر بنشیند */
     try {
       var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
