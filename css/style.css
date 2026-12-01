@@ -1451,44 +1451,44 @@ input:disabled { opacity: .55; }
 .mini-price { display: block; padding: 2px 11px 11px; font-size: .8rem; font-weight: 800; color: var(--accent-dark, #c94e75); }
 .mini-price .old-price { display: block; font-size: .68rem; font-weight: 400; }
 
-/* ---------- بنرهایِ بزرگِ دسته‌ها (سبکِ banoo: عنوانِ وسط، دکمهٔ خرید، عکس رویِ قفسه) ---------- */
+/* ---------- بنرهایِ دسته‌ها: همان اندازهٔ قبل، با طرحِ banoo (عنوان، دکمهٔ خرید، قلب، قفسه) ---------- */
 .cat-banner2 {
-  position: relative; display: flex; flex-direction: column;
-  border-radius: 22px; min-height: 216px; margin-bottom: 14px;
-  overflow: hidden; text-decoration: none; color: #fff;
+  position: relative; display: flex; align-items: center; gap: 14px;
+  border-radius: 18px; min-height: 76px; margin-bottom: 12px;
+  padding: 12px 18px; overflow: hidden; text-decoration: none; color: #fff;
 }
-.cat-banner2.b1 { background: linear-gradient(160deg, #ee7fa2, #d15580); }
-.cat-banner2.b2 { background: linear-gradient(160deg, #d76a94, #a84472); }
-.cat-banner2.b3 { background: linear-gradient(160deg, #e89ab4, #c96a92); }
-/* قفسهٔ پایینِ کارت با نقشِ نقطه‌ایِ ظریف */
+.cat-banner2.b1 { background: linear-gradient(120deg, #ee7fa2, #d15580); }
+.cat-banner2.b2 { background: linear-gradient(120deg, #d76a94, #a84472); }
+.cat-banner2.b3 { background: linear-gradient(120deg, #e89ab4, #c96a92); }
+/* قفسهٔ باریکِ پایینِ کارت با نقشِ نقطه‌ایِ ظریف */
 .cat-banner2::after {
-  content: ''; position: absolute; right: 0; left: 0; bottom: 0; height: 34px;
+  content: ''; position: absolute; right: 0; left: 0; bottom: 0; height: 12px;
   background-color: rgba(0,0,0,.10);
   background-image: radial-gradient(rgba(255,255,255,.14) 1.5px, transparent 1.5px);
-  background-size: 16px 16px;
+  background-size: 14px 14px;
 }
 .cb-deco {
-  position: absolute; left: -16px; bottom: 20px; width: 128px; height: 128px;
+  position: absolute; left: -12px; bottom: 6px; width: 86px; height: 86px;
   pointer-events: none;
 }
 .cb-head {
-  position: relative; z-index: 1; text-align: center;
-  padding: 20px 18px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  position: relative; z-index: 1; flex: 1;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 0; text-align: right;
 }
-.cb-head b { font-size: 1.15rem; line-height: 1.7; }
-.cb-head small { font-size: .8rem; opacity: .92; }
+.cb-head b { font-size: 1rem; line-height: 1.6; }
+.cb-head small { font-size: .75rem; opacity: .92; }
 .cb-btn {
-  display: inline-flex; align-items: center; gap: 5px; margin-top: 7px;
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 5px;
   background: #fff; color: var(--accent-dark, #c94e75);
-  border-radius: 20px; padding: 6px 15px; font-size: .78rem; font-weight: 800;
+  border-radius: 18px; padding: 5px 13px; font-size: .74rem; font-weight: 800;
 }
-.cb-btn i { width: 13px; height: 13px; }
+.cb-btn i { width: 12px; height: 12px; }
 .cb-shelf {
-  position: relative; z-index: 1; flex: 1; min-height: 96px;
-  display: flex; align-items: flex-end; justify-content: center;
-  padding: 8px 16px 30px;
+  position: relative; z-index: 1; flex: none;
+  display: flex; align-items: flex-end; padding: 0 0 6px; min-height: 0;
 }
 .cb-shelf img {
-  max-height: 112px; max-width: 78%; object-fit: contain;
-  filter: drop-shadow(0 10px 14px rgba(0,0,0,.18));
+  max-height: 64px; max-width: 110px; object-fit: contain;
+  filter: drop-shadow(0 6px 8px rgba(0,0,0,.18));
 }
