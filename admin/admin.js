@@ -122,6 +122,49 @@
     dirty = {};
     try { localStorage.removeItem(K_DIRTY); } catch (e) {}
   }
+
+  /* ---------- همگام‌سازیِ محتوایِ پنل با «آنچه سایت واقعاً نشان می‌دهد» ----------
+     ریشهٔ باگِ «سایت محتوایِ پیش‌فرض را نشان می‌دهد ولی پنل خالی است»: پنل
+     داده‌اش را فقط از کشِ localStorage یا فایل‌هایِ ریپو می‌خواند و هرگز
+     محتوایِ منتشرشده در D1 را نمی‌دید؛ کشِ کهنه با آرایه‌هایِ خالی می‌ماند.
+     قاعده: برای هر کلید، اگر ویرایشِ منتشرنشدهٔ محلی (dirty) هست، دست نمی‌زنیم؛
+     وگرنه ۱) منتشرشدهٔ D1، ۲) اگر منتشر نشده، فایلِ ریپو (همان که سایت نشان می‌دهد). */
+  var CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories'];
+  function editorOpen(key) {
+    if (key === 'products') return !!editing;
+    if (key === 'testimonials') return !!editingT;
+    if (key === 'posts') return !!editingP;
+    if (key === 'faq') return !!editingQ;
+    if (key === 'categories') return !!editingC;
+    return false;
+  }
+  function adoptContent(key, val, src) {
+    if (val == null) return;
+    if (JSON.stringify(data[key]) === JSON.stringify(val)) return;
+    data[key] = val;
+    saveLocal();
+    addLog(true, 'به‌روزرسانیِ «' + key + '» از منبعِ زنده (' + src + ')');
+    if (key === 'site') fillSiteForm();
+    else if (key === 'products') renderProducts();
+    else if (key === 'testimonials') renderTestimonials();
+    else if (key === 'posts') renderPosts();
+    else if (key === 'faq') renderFaq();
+    else if (key === 'categories') renderCategories();
+  }
+  function syncContent() {
+    if (!window.NinaAPI) return;
+    CONTENT_KEYS.forEach(function (key) {
+      if (dirty[FILES[key]] || editorOpen(key)) return;  /* کارِ منتشرنشدهٔ خودت مقدم است */
+      window.NinaAPI.content(key).then(function (r) {
+        adoptContent(key, r && r.data, 'منتشرشده در D1');
+      }).catch(function () {
+        /* در D1 منتشر نشده؛ سایت از فایلِ ریپو می‌خواند — همان را بیاور */
+        R.fetchJSON('../data/' + key + '.json').then(function (repo) {
+          adoptContent(key, repo, 'فایلِ ریپو');
+        }).catch(function () {});
+      });
+    });
+  }
   function renderDirty() {
     var el = document.getElementById('dirtyList');
     if (!el) return;
@@ -1949,6 +1992,7 @@
   }
 
   /* ---------- شروع ---------- */
+  window.__syncContent = syncContent;  /* برایِ تستِ مرورگری */
   function boot() {
     R.initTheme();
     R.bindThemeToggle();
@@ -1993,6 +2037,7 @@
     renderDirty();
     renderLog();
     bind();
+    syncContent();  /* محتوایِ زنده (D1 یا ریپو) با کشِ محلی یکی می‌شود */
     /* هم‌گام‌سازیِ خودکار: پنل همیشه تقریباً زنده است؛ دکمه فقط برای فورِ دستی مانده.
        هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود. */
     setInterval(function () { syncOrders(true); }, 30000);

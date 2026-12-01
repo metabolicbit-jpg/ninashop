@@ -152,6 +152,45 @@ with sync_playwright() as p:
           n_sent > 0 or 'با این وضعیت نیست' in list_txt, 'items=' + str(n_sent))
     page.click('#orders-subtabs button[data-ofilter="all"]')
 
+    # --- همگام‌سازیِ محتوایِ زنده (باگِ «سایت محتوا دارد، پنل خالی است») ---
+    # کشِ کهنه با وبلاگ/پرسشِ خالی، بعد محتوایِ منتشرشدهٔ D1 باید بیاید
+    page.evaluate("""
+      () => {
+        const d = JSON.parse(localStorage.getItem('nina_v1_admin_data'));
+        d.posts = []; d.faq = [];
+        localStorage.setItem('nina_v1_admin_data', JSON.stringify(d));
+      }
+    """)
+    stale = json.dumps({'site': {'name': 'نینا شاپ'}, 'products': [], 'testimonials': [], 'posts': [], 'faq': [], 'categories': [], 'orders': []}, ensure_ascii=False)
+    ctx2 = browser.new_context(viewport={'width': 360, 'height': 800})
+    page2 = ctx2.new_page()
+    page2.on('pageerror', lambda e: errors.append('pageerror2: ' + str(e)))
+    page2.add_init_script(f"""
+      localStorage.setItem('nina_v1_admin_token', 'test-token');
+      localStorage.setItem('nina_v1_gh_token', 'test-gh');
+      localStorage.setItem('nina_v1_gh_user', 'u');
+      localStorage.setItem('nina_v1_gh_repo', 'r');
+      localStorage.setItem('nina_v1_admin_data', {json.dumps(stale)});
+    """)
+    page2.goto('http://127.0.0.1:8971/admin/index.html')
+    page2.wait_for_timeout(600)
+    page2.evaluate("""
+      () => {
+        window.NinaAPI = Object.assign(window.NinaAPI || {}, {
+          content: (key) => key === 'posts'
+            ? Promise.resolve({ data: [{ id: 'p-live', title: 'مقالهٔ زنده', date: '۱۴۰۵/۰۹/۱۰', body: 'متن', img: '' }] })
+            : Promise.reject({ status: 404 })
+        });
+        window.__syncContent();
+      }
+    """)
+    page2.wait_for_timeout(500)
+    posts_txt = page2.locator('#postList').text_content()
+    check('همگام‌سازی: مقالهٔ منتشرشدهٔ D1 در پنل آمد', 'مقالهٔ زنده' in posts_txt, posts_txt[:100])
+    check('همگام‌سازی: پرسشِ منتشرنشده از فایلِ ریپو آمد', page2.locator('#faqList > *').count() > 0 or 'پرسش' in page2.locator('#faqList').text_content())
+    page2.close()
+    ctx2.close()
+
     page.screenshot(path='/home/thaura/acc-night.png', full_page=True)
 
 print(('همه‌چیز سبز است' if not fail_n else str(fail_n) + ' شکست'))
