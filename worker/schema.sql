@@ -17,6 +17,10 @@ CREATE TABLE IF NOT EXISTS orders (
   buyer_note    TEXT NOT NULL DEFAULT '',
   note          TEXT NOT NULL DEFAULT '',      -- یادداشتِ فروشنده برایِ مشتری
   tracking      TEXT NOT NULL DEFAULT '',      -- کدِ رهگیریِ پست
+  receipt_text  TEXT NOT NULL DEFAULT '',      -- متنِ رسیدِ مشتری (پیامکِ بانکی)
+  receipt_img   TEXT NOT NULL DEFAULT '',      -- عکسِ رسید (dataURL، اختیاری)
+  paid_via      TEXT NOT NULL DEFAULT '',      -- ''|'admin'|'sms' — تأییدِ خودکارِ پیامکی
+  paid_at       INTEGER NOT NULL DEFAULT 0,
   stock_done    INTEGER NOT NULL DEFAULT 0,    -- کاهشِ موجودیِ یک‌باره
   created_at    INTEGER NOT NULL,
   expires_at    INTEGER NOT NULL,

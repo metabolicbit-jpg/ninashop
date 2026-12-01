@@ -670,6 +670,8 @@
         o.items = r.items || o.items; o.pricing = r.pricing || o.pricing;
         o.created = r.created || o.created; o.expiresAt = r.expiresAt || o.expiresAt;
         o.updated = r.updated || o.updated; o.stockDone = r.stockDone || o.stockDone;
+        o.receiptText = r.receiptText || ''; o.receiptImg = r.receiptImg || '';
+        o.paidVia = r.paidVia || ''; o.paidAt = r.paidAt || 0;
         if (r.buyer && (r.buyer.name || r.buyer.phone) && !pii[o.code]) {
           pii[o.code] = { buyer: r.buyer, registered: Date.now(), fromServer: true };
         }
@@ -826,6 +828,9 @@
           '<span class="oi-amount">' + R.faG(o.pricing && o.pricing.payAmount) + ' تومان</span>' +
           '<span class="oi-date">' + R.fa(new Date(o.created).toLocaleDateString('fa-IR')) + '</span></div>' +
         '<div class="oi-items">' + lines + '</div>' +
+        (o.paidVia === 'sms' ? '<p><span class="chip-sms">تأییدِ خودکارِ پیامکی</span></p>' : '') +
+        (o.receiptText ? '<p class="hint"><b>متنِ رسیدِ مشتری:</b> ' + R.esc(o.receiptText) + '</p>' : '') +
+        (o.receiptImg ? '<p class="hint"><b>عکسِ رسیدِ مشتری:</b><br><img class="receipt-img" src="' + o.receiptImg + '" alt="رسیدِ پرداخت"></p>' : '') +
         (p.name ? '<div class="oi-pii"><b>خریدار:</b> ' + R.esc(p.name) + ' · ' + R.esc(p.phone || '') +
           '<br><b>نشانی:</b> ' + R.esc(((p.city || '') + '، ' + (p.address || '')).replace(/^، /, '')) + '</div>' : '') +
         '<div class="oi-actions">' +
@@ -1344,6 +1349,42 @@
       var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
       if (savedTk) document.getElementById('o-token').value = savedTk;
     } catch (e) {}
+    /* ---------- تأییدِ خودکارِ پیامکی ---------- */
+    var tpl = 'POST https://api.banooi.ir/api/admin/sms\n' +
+      'Authorization: Bearer ADMIN_TOKEN\n' +
+      'Content-Type: application/json\n\n' +
+      '{"text":"{sms}"}';
+    var tplBox = document.getElementById('smsTemplate');
+    if (tplBox) tplBox.value = tpl;
+    on('smsCopy', 'click', function () {
+      var t = document.getElementById('smsTemplate');
+      if (!t) return;
+      t.select();
+      try { document.execCommand('copy'); msg('smsMsg', 'قالب کپی شد.', true); } catch (e) {}
+    });
+    on('smsApply', 'click', function () {
+      var m = document.getElementById('smsMsg');
+      function say(t, ok) {
+        if (!m) return;
+        m.textContent = t; m.style.display = '';
+        m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+      }
+      var text = (document.getElementById('smsText') || {}).value || '';
+      if (!text.trim()) { say('متنِ پیامک را بنویس.', false); return; }
+      var tk = adminToken();
+      if (!tk) { say('اول توکنِ مدیر را در کادرِ بالا بگذار.', false); return; }
+      if (!window.NinaAPI) { say('پلِ API بارگذاری نشده است.', false); return; }
+      say('در حالِ تطبیق…', true);
+      window.NinaAPI.adminSms(tk, text).then(function (j) {
+        if (j && j.ok && j.matched) {
+          say('سفارشِ ' + R.fa(j.matched) + ' با مبلغِ ' + R.faG(j.amount) + ' خودکار «تأیید شد» و موجودی کم شد.', true);
+          document.getElementById('smsText').value = '';
+          syncOrders(true);
+        } else {
+          say((j && j.reason) || 'تطبیقی پیدا نشد.', false);
+        }
+      }).catch(function (e) { say('نشد: ' + e.message, false); });
+    });
     on('addPost', 'click', function () { openPEditor(null); });
     on('savePost', 'click', savePost);
     on('cancelP', 'click', function () {

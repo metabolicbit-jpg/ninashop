@@ -42,6 +42,10 @@
     declare: function (code) {
       return request('POST', '/api/orders/' + encodeURIComponent(code) + '/declared');
     },
+    /* ارسالِ رسیدِ پرداخت: متنِ پیامکِ بانکی (ترجیحی) و عکس (اختیاری) */
+    receipt: function (code, payload) {
+      return request('POST', '/api/orders/' + encodeURIComponent(code) + '/receipt', payload);
+    },
 
     /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
     adminList: function (token) {
@@ -49,6 +53,10 @@
     },
     adminPatch: function (token, code, patch) {
       return request('PATCH', '/api/admin/orders/' + encodeURIComponent(code), patch, token);
+    },
+    /* تأییدِ خودکار با پیامکِ بانکی: متنِ پیامک → تطبیقِ مبلغِ انگشت‌نگار */
+    adminSms: function (token, text) {
+      return request('POST', '/api/admin/sms', { text: text }, token);
     },
 
     /* ---------- محتوا (فاز ۲) ---------- */

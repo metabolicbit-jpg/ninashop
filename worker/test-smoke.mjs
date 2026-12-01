@@ -17,7 +17,7 @@ const contentStore = {};
 function mkStmt(sql, args) {
   return {
     run: async () => {
-      calls.push({ sql: sql.split(' ').slice(0, 3).join(' '), args: args || [] });
+      calls.push({ sql: sql.slice(0, 120), args: args || [] });
       if (sql.startsWith('INSERT INTO content')) contentStore[args[0]] = { json: args[1], updated_at: args[2] };
       return { success: true };
     },
@@ -25,6 +25,7 @@ function mkStmt(sql, args) {
       if (sql.includes('FROM content ORDER')) {
         return { results: Object.keys(contentStore).map(k => ({ key: k, updated_at: contentStore[k].updated_at })) };
       }
+      if (sql.includes("FROM orders WHERE status IN")) return { results: globalThis.__openOrders || [] };
       return { results: [] };
     },
     first: async () => {
@@ -121,6 +122,49 @@ check('کلیدِ منتشرنشده → 404 (fallback سایت)', r9.status ===
 
 const r10 = await worker.fetch(new Request('https://api.banooi.ir/api/content/nope'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 check('کلیدِ خارج از whitelist → 400', r10.status === 400, String(r10.status));
+
+/* ۷: رسیدِ مشتری (متنِ پیامکِ بانکی) */
+const r11 = await worker.fetch(new Request('https://api.banooi.ir/api/orders/N-XB8NXFA/receipt', {
+  method: 'POST', headers: H, body: JSON.stringify({})
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('رسیدِ خالی → 400', r11.status === 400, String(r11.status));
+
+calls.length = 0;
+globalThis.__firstRow = { status: 'created' };
+const r12 = await worker.fetch(new Request('https://api.banooi.ir/api/orders/N-XB8NXFA/receipt', {
+  method: 'POST', headers: H, body: JSON.stringify({ text: 'واریز ۱۸۶٬۰۵۵ تومان از کارت ۶۲۳۵…' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j12 = await r12.json();
+check('رسید با متن → 200 و status=sent', r12.status === 200 && j12.status === 'sent', JSON.stringify(j12));
+check('UPDATE با ستونِ receipt اجرا شد', calls.some(c => c.sql.startsWith('UPDATE') && c.sql.includes('receipt_text')), JSON.stringify(calls));
+globalThis.__firstRow = null;
+
+/* ۸: تأییدِ خودکارِ پیامکی (مبلغِ انگشت‌نگار) */
+const r13 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms', {
+  method: 'POST', headers: H, body: JSON.stringify({ text: 'واریز 186,055 تومان' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('پیامک بدونِ توکن → 401', r13.status === 401, String(r13.status));
+
+calls.length = 0;
+globalThis.__openOrders = [{ code: 'N-TEST01', pricing: JSON.stringify({ payAmount: 186055 }) }];
+globalThis.__firstRow = { status: 'sent', stock_done: 0, items: '[{"id":"p1","qty":1}]' };
+const r14 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ text: 'بانک ملت: واریز به کارت ۶۲۳۵… مبلغ ۱۸۶٬۰۵۵ تومان …' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j14 = await r14.json();
+check('پیامکِ هم‌مبلغ → سفارشِ درست تأیید شد', r14.status === 200 && j14.ok && j14.matched === 'N-TEST01' && j14.amount === 186055, JSON.stringify(j14));
+check('کاهشِ موجودی در stock_ledger اجرا شد', calls.some(c => c.sql.startsWith('INSERT OR IGNORE INTO stock_ledger')), JSON.stringify(calls));
+check('UPDATE با paid_via=sms اجرا شد', calls.some(c => c.sql.startsWith('UPDATE') && c.sql.includes("status='paid'")), JSON.stringify(calls));
+
+const r15 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/sms', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ text: 'بانک: برداشت ۵۰۰٬۰۰۰ تومان از کارت …' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const j15 = await r15.json();
+check('پیامکِ بی‌تطبیق → ok:false با دلیل', r15.status === 200 && j15.ok === false && j15.reason, JSON.stringify(j15));
+globalThis.__openOrders = null;
+globalThis.__firstRow = null;
 
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');

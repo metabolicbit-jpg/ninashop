@@ -45,6 +45,52 @@ function hash(s) {
 }
 function uniqueOffset(code) { return 1 + (hash(code) % 97); }
 
+/* ---------- رقم‌هایِ متنِ پیامکِ بانکی ----------
+   ارقامِ فارسی/عربی/لاتین با جداکنندهٔ هزارگان؛ رقم‌هایِ کنارِ
+   «تومان/ریال» اولویت دارند. اگر پیامک ریالی باشد، یک‌دهمِ رقم
+   (ریال → تومان) هم امتحان می‌شود. */
+function smsAmounts(text) {
+  const t = normDigits(text).replace(/[٬،]/g, ',');
+  const prio = [], rest = [];
+  const re = /\d{1,3}(?:,\d{3})+|\d{3,}/g;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const n = Number(m[0].replace(/,/g, ''));
+    if (!(n >= 10000 && n <= 100000000)) continue;
+    const ctx = t.slice(Math.max(0, m.index - 8), m.index + m[0].length + 10);
+    if (/تومان|ریال|toman|rial/i.test(ctx)) { if (prio.indexOf(n) === -1) prio.push(n); }
+    else if (rest.indexOf(n) === -1) rest.push(n);
+  }
+  const all = prio.concat(rest.filter(n => prio.indexOf(n) === -1));
+  const tens = all.filter(n => n % 10 === 0 && n >= 100000).map(n => n / 10).filter(n => all.indexOf(n) === -1);
+  return all.concat(tens);
+}
+
+/* ---------- تأییدِ پرداخت: وضعیت + کاهشِ یک‌بارهٔ موجودی ----------
+   هم PATCHِ مدیر و هم پیامکِ بانکی از این راه می‌روند تا موجودی
+   دقیقاً یک‌بار کم شود. پولِ واقعی آمده است، پس مهلتِ گذشته هم
+   مانعِ تأیید نیست. */
+async function markPaid(env, code, via) {
+  const o = await env.DB.prepare('SELECT status, stock_done, items FROM orders WHERE code=?1').bind(code).first();
+  if (!o) return null;
+  if (o.status === 'paid' || o.status === 'shipped') return { status: o.status, stockDone: !!o.stock_done };
+  const now = Date.now();
+  const sets = ["status='paid'", 'paid_via=?2', 'paid_at=?3', 'updated_at=?4'];
+  const vals = [code, via, now, now];
+  let stockDone = o.stock_done;
+  if (!o.stock_done) {
+    stockDone = 1; sets.push('stock_done=1');
+    let items = [];
+    try { items = JSON.parse(o.items || '[]'); } catch (e) {}
+    for (const it of items) {
+      await env.DB.prepare('INSERT OR IGNORE INTO stock_ledger (product_id,order_code,qty,at) VALUES (?1,?2,?3,?4)')
+        .bind(it.id, code, it.qty, now).run();
+    }
+  }
+  await env.DB.prepare('UPDATE orders SET ' + sets.join(',') + ' WHERE code=?1').bind(...vals).run();
+  return { status: 'paid', stockDone: !!stockDone };
+}
+
 /* ---------- پیکربندیِ سایت (کشِ ۵ دقیقه‌ای در حافظهٔ ایزوله) ---------- */
 let cfgCache = { at: 0, data: null };
 async function siteCfg(env) {
@@ -163,6 +209,29 @@ export default {
         return json({ ok: true, status: 'sent' }, 200, origin);
       }
 
+      /* ---------- مشتری: ارسالِ رسیدِ پرداخت (متنِ پیامکِ بانکی، ترجیحاً) ----------
+         دیگر واتساپ لازم نیست: خریدار متنِ پیامکی که بانک فرستاده را
+         همین‌جا می‌چسباند (عکس هم اختیاری). تأییدِ نهایی با تطبیقِ
+         مبلغِ انگشت‌نگار از مسیرِ /api/admin/sms می‌آید. */
+      const mReceipt = path.match(/^\/api\/orders\/([A-Z0-9-]+)\/receipt$/);
+      if (mReceipt && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const text = String(body.text || '').trim();
+        const img = String(body.image || '');
+        if (!text && !img) return json({ error: 'متنِ رسید یا عکسِ رسید را بفرست' }, 400, origin);
+        if (text.length > 4000) return json({ error: 'متنِ رسید خیلی بلند است' }, 400, origin);
+        if (img && !/^data:image\/(png|jpe?g|webp);base64,/.test(img)) return json({ error: 'عکسِ رسید نامعتبر است' }, 400, origin);
+        if (img.length > 420000) return json({ error: 'حجمِ عکسِ رسید زیاد است؛ متنِ پیامکِ بانک را بفرست' }, 413, origin);
+        const o = await env.DB.prepare('SELECT status FROM orders WHERE code=?1').bind(mReceipt[1]).first();
+        if (!o) return json({ error: 'سفارش پیدا نشد' }, 404, origin);
+        if (o.status !== 'created' && o.status !== 'sent') return json({ ok: true, status: o.status }, 200, origin);
+        const st = o.status === 'created' ? 'sent' : o.status;
+        await env.DB.prepare('UPDATE orders SET status=?2, receipt_text=?3, receipt_img=?4, updated_at=?5 WHERE code=?1')
+          .bind(mReceipt[1], st, text, img, Date.now()).run();
+        return json({ ok: true, status: st }, 200, origin);
+      }
+
       /* ---------- محتوا (فاز ۲): خواندنِ عمومی؛ ۴۰۴ یعنی هنوز منتشر نشده و سایت به فایلِ ریپو برمی‌گردد ---------- */
       const mContent = path.match(/^\/api\/content\/([a-z]+)$/);
       if (mContent && request.method === 'GET') {
@@ -198,6 +267,33 @@ export default {
           return json({ ok: true, key: mContentPut[1], updated: now }, 200, origin);
         }
 
+        /* ---------- پیامکِ بانکی: تأییدِ خودکار با مبلغِ انگشت‌نگار ----------
+           خودکارِ گوشیِ مدیر (MacroDroid/Tasker) متنِ هر پیامکِ واریزی را
+           همین‌جا POST می‌کند؛ سرور رقم‌ها را با مبلغِ انگشت‌نگارِ
+           سفارش‌هایِ باز تطبیق می‌دهد و سفارشِ خورده را «تأیید شد» می‌کند.
+           صفحهٔ مشتری که هر ۳۰ ثانیه وضعیت را می‌خواند، بلافاصله می‌بیند. */
+        if (path === '/api/admin/sms' && request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          const text = body && body.text ? String(body.text) : '';
+          if (!text.trim()) return json({ error: 'متنِ پیامک خالی است' }, 400, origin);
+          if (text.length > 2000) return json({ error: 'متنِ پیامک خیلی بلند است' }, 400, origin);
+          const cands = smsAmounts(text);
+          if (!cands.length) return json({ ok: false, reason: 'در متنِ پیامک مبلغی پیدا نشد' }, 200, origin);
+          const { results } = await env.DB.prepare(
+            "SELECT code, pricing FROM orders WHERE status IN ('created','sent') ORDER BY created_at DESC LIMIT 100"
+          ).all();
+          for (const amt of cands) {
+            for (const row of (results || [])) {
+              let p = null; try { p = JSON.parse(row.pricing); } catch (e) {}
+              if (p && p.payAmount === amt) {
+                const r = await markPaid(env, row.code, 'sms');
+                return json({ ok: true, matched: row.code, amount: amt, status: r && r.status }, 200, origin);
+              }
+            }
+          }
+          return json({ ok: false, reason: 'هیچ سفارشِ بازی با این مبلغ پیدا نشد' }, 200, origin);
+        }
+
         if (path === '/api/admin/orders' && request.method === 'GET') {
           const st = url.searchParams.get('status');
           let sql = 'SELECT * FROM orders';
@@ -211,6 +307,8 @@ export default {
               code: o.code, status: o.status, items: JSON.parse(o.items), pricing: JSON.parse(o.pricing),
               buyer: { name: o.buyer_name, phone: o.buyer_phone, province: o.buyer_province, city: o.buyer_city, address: o.buyer_address, note: o.buyer_note },
               note: o.note, tracking: o.tracking, stockDone: !!o.stock_done,
+              receiptText: o.receipt_text || '', receiptImg: o.receipt_img || '',
+              paidVia: o.paid_via || '', paidAt: o.paid_at || 0,
               created: o.created_at, expiresAt: o.expires_at, updated: o.updated_at
             };
           });

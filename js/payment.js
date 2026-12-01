@@ -180,20 +180,36 @@
         '<div class="countdown" id="cdBox"></div>' +
         '<ol class="pay-steps">' +
           '<li>مبلغِ دقیق را با اپِ بانکی کارت به کارت کن.</li>' +
-          '<li>اسکرین‌شاتِ رسید را نگه دار.</li>' +
-          '<li>دکمهٔ زیر را بزن و پیامِ آماده را بفرست؛ رسید را هم همان‌جا بفرست.</li>' +
+          '<li>متنِ پیامکی که بانک برایت فرستاده را کپی کن.</li>' +
+          '<li>همان متن را در کادرِ زیر بچسبان و «اعلامِ پرداخت» را بزن — همین کافی است.</li>' +
         '</ol>' +
+        (o.receiptSent
+          ? '<div class="receipt-box receipt-sent">' +
+              '<div class="receipt-head">' + R.icon('check') + ' رسیدِ تو ثبت شد</div>' +
+              '<p class="hint">اعلامِ پرداختِ تو رسید؛ به‌محضِ نشستنِ واریزی در حسابِ فروشگاه، سفارش خودکار تأیید می‌شود و همین صفحه «تأیید شد» را نشان می‌دهد.</p>' +
+            '</div>'
+          : '<div class="receipt-box">' +
+              '<div class="receipt-head">' + R.icon('message') + ' رسیدِ پرداخت را همین‌جا بفرست</div>' +
+              '<textarea id="rText" rows="3" placeholder="متنِ پیامکِ بانکی را همین‌جا بچسبان…"></textarea>' +
+              '<div class="receipt-row">' +
+                '<label class="btn btn-ghost btn-sm" for="rImg">' + R.icon('camera') + ' عکسِ رسید (اختیاری)</label>' +
+                '<input type="file" id="rImg" accept="image/*" hidden>' +
+                '<button type="button" class="btn btn-primary" id="declareBtn">' + R.icon('check') + ' اعلامِ پرداخت</button>' +
+              '</div>' +
+              '<p class="hint" id="declareMsg" style="display:none"></p>' +
+              '<p class="hint">' + R.icon('info') + ' چون مبلغِ سفارشِ تو یکتاست، به‌محضِ رسیدنِ واریزی به حسابِ فروشگاه، سفارشت خودکار «تأیید شد» می‌شود و همین صفحه بلافاصله نشان می‌دهد — بدونِ واتساپ و بدونِ انتظار.</p>' +
+            '</div>') +
         trackHTML(o) +
-        '<a class="btn btn-primary btn-block" id="paidBtn" target="_blank" rel="noopener" href="' +
+        '<a class="btn btn-ghost btn-block" id="paidBtn" target="_blank" rel="noopener" href="' +
           (wa.indexOf('wa.me') > -1 ? wa + '?text=' + encodeURIComponent(payMsg) : wa) + '">' +
-          R.icon('whatsapp') + '<span class="btn-2l"><span>پرداخت کردم</span><span>اعلام به فروشگاه</span></span></a>' +
-        '<p class="hint">پیامِ آماده، کدِ سفارش و مبلغ را هم دارد؛ فروشگاه با همان، سفارشت را در پنل ثبت و تأیید می‌کند.</p>' +
+          R.icon('whatsapp') + ' اعلام از راهِ واتساپ (اگر ارسالِ درون‌سایتی نشد)</a>' +
         (st === 'mismatch' && o.remoteNote ? '<p class="hint warn-hint">' + esc(o.remoteNote) + '</p>' : '') +
       '</div>' + myOrdersHTML(o.code);
 
     countdown(o.expiresAt, document.getElementById('cdBox'));
     bindCopy();
     bindMyOrders();
+    bindDeclare(o);
     var pb = document.getElementById('paidBtn');
     if (pb) pb.addEventListener('click', function () {
       /* وضعیت فقط وقتی عوض می‌شود که صفحه واقعاً ترک شود (رفتن به واتساپ)؛
@@ -204,6 +220,69 @@
     });
     R.paintIcons();
     startPolling(o.code);
+  }
+
+  /* ---------- اعلامِ پرداخت با رسید (متنِ پیامکِ بانکی، ترجیحاً) ---------- */
+  function shrinkImage(file, cb) {
+    var img = new Image();
+    var url = URL.createObjectURL(file);
+    img.onload = function () {
+      var max = 1000;
+      var sc = Math.min(1, max / Math.max(img.width, img.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var q = 0.72, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 300000 && q > 0.35) { q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+      URL.revokeObjectURL(url);
+      cb(d);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(''); };
+    img.src = url;
+  }
+
+  function sayDeclare(t, ok) {
+    var m = document.getElementById('declareMsg');
+    if (!m) return;
+    m.textContent = t; m.style.display = '';
+    m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+  }
+
+  function bindDeclare(o) {
+    var btn = document.getElementById('declareBtn');
+    if (!btn) return;
+    var imgData = '';
+    var fi = document.getElementById('rImg');
+    if (fi) fi.addEventListener('change', function () {
+      var f = fi.files && fi.files[0];
+      if (!f) return;
+      sayDeclare('در حالِ آماده‌سازیِ عکس…', true);
+      shrinkImage(f, function (d) {
+        if (d) { imgData = d; sayDeclare('عکسِ رسید آماده شد.', true); }
+        else sayDeclare('خواندنِ عکس نشد؛ متنِ پیامک کافی است.', false);
+      });
+    });
+    btn.addEventListener('click', function () {
+      var ta = document.getElementById('rText');
+      var text = (ta && ta.value || '').trim();
+      if (!text && !imgData) { sayDeclare('متنِ پیامکِ بانک را بچسبان (یا عکسِ رسید را انتخاب کن).', false); return; }
+      btn.disabled = true;
+      sayDeclare('در حالِ ارسال…', true);
+      if (window.NinaAPI) {
+        window.NinaAPI.receipt(o.code, { text: text, image: imgData }).then(function (j) {
+          o.status = (j && j.status) || 'sent';
+          o.receiptSent = true;
+          Pay.putMyOrder(o);
+          renderOrder(o);
+        }).catch(function (e) {
+          btn.disabled = false;
+          sayDeclare('ارسال نشد: ' + e.message + ' — می‌توانی از راهِ واتساپ هم اعلام کنی.', false);
+        });
+      } else {
+        /* بدونِ پلِ API: فقط محلی علامت بزن؛ واتساپ راهِ تأیید می‌ماند */
+        o.status = 'sent'; Pay.putMyOrder(o); renderOrder(o);
+      }
+    });
   }
 
   /* ---------- فهرستِ سفارش‌هایِ من ---------- */
