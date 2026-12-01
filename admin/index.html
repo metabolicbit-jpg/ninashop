@@ -8,6 +8,35 @@
   <meta name="theme-color" content="#e56a92">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* منویِ همبرگری: همهٔ تب‌ها در کشو؛ نوارِ بالا حذف شد تا هر صفحه فضایِ بیشتری داشته باشد */
+    #menuOverlay { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 60; }
+    #menuDrawer {
+      position: absolute; top: 0; right: 0; bottom: 0; width: min(300px, 82vw);
+      background: var(--paper, #fff); padding: 16px 14px; overflow-y: auto;
+      box-shadow: -4px 0 24px rgba(0,0,0,.12);
+    }
+    .menu-item {
+      display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px;
+      border: 0; background: none; border-radius: 12px; font: inherit; font-size: 15px;
+      cursor: pointer; text-align: right; color: var(--ink, #222); margin-bottom: 2px;
+    }
+    .menu-item.active {
+      background: color-mix(in srgb, var(--brand, #b04a6a) 14%, transparent);
+      color: var(--brand, #b04a6a); font-weight: 700;
+    }
+    /* زیرِ تب‌هایِ حسابداری */
+    .acc-subtabs { display: flex; gap: 8px; margin: 0 0 14px; }
+    .acc-subtab {
+      flex: 1; padding: 9px 6px; border-radius: 999px; border: 1px solid var(--hairline, #eee);
+      background: var(--surface, #f5f5f7); font: inherit; font-size: 13.5px; cursor: pointer;
+      color: var(--ink-soft, #777);
+    }
+    .acc-subtab.active {
+      background: var(--brand, #b04a6a); border-color: var(--brand, #b04a6a);
+      color: #fff; font-weight: 700;
+    }
+  </style>
 </head>
 <body class="admin-body">
   <header class="header">
@@ -18,6 +47,7 @@
       </a>
       <div class="header-actions">
         <button class="icon-btn theme-btn" aria-label="تغییر پوسته"></button>
+        <button class="icon-btn" id="menuBtn" aria-label="منو" style="display:none"><i data-ic="bars"></i></button>
       </div>
     </div>
   </header>
@@ -39,16 +69,23 @@
 
     <!-- پنل -->
     <div id="panelBox" style="display:none">
-      <div class="admin-tabs" role="tablist">
-        <button class="admin-tab active" data-pane="products">محصولات</button>
-        <button class="admin-tab" data-pane="site">سایت و کانال‌ها</button>
-        <button class="admin-tab" data-pane="testimonials">نظرات</button>
-        <button class="admin-tab" data-pane="posts">وبلاگ</button>
-        <button class="admin-tab" data-pane="faq">پرسش‌ها</button>
-        <button class="admin-tab" data-pane="categories">دسته‌ها</button>
-        <button class="admin-tab" data-pane="orders">سفارش‌ها</button>
-        <button class="admin-tab" data-pane="accounting">حسابداری</button>
-        <button class="admin-tab" data-pane="publish">انتشار</button>
+      <!-- منویِ همبرگری: همهٔ تب‌ها این‌جاست (دکمهٔ ☰ در هدر) -->
+      <div id="menuOverlay" style="display:none">
+        <div id="menuDrawer">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 12px">
+            <b>منویِ پنل</b>
+            <button class="icon-btn" id="menuClose" aria-label="بستن"><i data-ic="xmark"></i></button>
+          </div>
+          <button class="admin-tab menu-item active" data-pane="products"><i data-ic="bag"></i> محصولات</button>
+          <button class="admin-tab menu-item" data-pane="site"><i data-ic="site"></i> سایت و کانال‌ها</button>
+          <button class="admin-tab menu-item" data-pane="testimonials"><i data-ic="star"></i> نظرات</button>
+          <button class="admin-tab menu-item" data-pane="posts"><i data-ic="pen"></i> وبلاگ</button>
+          <button class="admin-tab menu-item" data-pane="faq"><i data-ic="message"></i> پرسش‌ها</button>
+          <button class="admin-tab menu-item" data-pane="categories"><i data-ic="categories"></i> دسته‌ها</button>
+          <button class="admin-tab menu-item" data-pane="orders"><i data-ic="box"></i> سفارش‌ها</button>
+          <button class="admin-tab menu-item" data-pane="accounting"><i data-ic="wallet"></i> حسابداری</button>
+          <button class="admin-tab menu-item" data-pane="publish"><i data-ic="upload"></i> انتشار</button>
+        </div>
       </div>
 
       <!-- محصولات -->
@@ -215,6 +252,17 @@
       <!-- حسابداری -->
       <section class="admin-pane" id="pane-accounting">
         <div class="panel-card">
+          <h3><i data-ic="clock"></i> خلاصهٔ امروز</h3>
+          <div id="acc-today" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+          <p class="hint" style="margin-top:8px">این صفحه هر یک دقیقه خودش به‌روز می‌شود؛ دکمهٔ «به‌روزرسانی» برایِ وقتی است که عجله داری.</p>
+        </div>
+        <div class="acc-subtabs" role="tablist">
+          <button class="acc-subtab active" data-accsub="sales">فروش</button>
+          <button class="acc-subtab" data-accsub="expenses">هزینه و سود</button>
+          <button class="acc-subtab" data-accsub="stock">انبار</button>
+        </div>
+        <div id="acc-sec-sales">
+        <div class="panel-card">
           <h3><i data-ic="bag"></i> فروشِ تأییدشده</h3>
           <div class="field-row">
             <button class="btn btn-primary btn-sm" id="syncAccounting"><i data-ic="rotate"></i> به‌روزرسانی</button>
@@ -227,6 +275,8 @@
           <h4>ماهانه (۶ ماهِ اخیر)</h4>
           <div id="acc-months" style="margin:8px 0"></div>
         </div>
+        </div>
+        <div id="acc-sec-expenses" style="display:none">
         <div class="panel-card">
           <h3><i data-ic="wallet"></i> هزینه‌ها و سود</h3>
           <p class="hint">هزینه‌هایِ فروشگاه (خریدِ جنس، پست، بسته‌بندی و…) را ثبت کن؛ سودِ ناخالص = فروشِ تأییدشدهٔ ۹۰ روز منهای هزینه‌ها. هزینه‌ها فقط در دیتابیسِ مدیر می‌ماند و هرگز به سایتِ عمومی نمی‌رود.</p>
@@ -243,10 +293,13 @@
             <button class="btn btn-sm" id="expCsv"><i data-ic="download"></i> خروجیِ هزینه‌ها (CSV)</button>
           </div>
         </div>
+        </div>
+        <div id="acc-sec-stock" style="display:none">
         <div class="panel-card">
           <h3><i data-ic="box"></i> انبار — فروخته‌شده‌ها و موجودیِ فعلی</h3>
           <p class="hint">تعدادِ فروخته‌شدهٔ هر محصول (از تأییدِ پرداخت تا الان). «موجودیِ فعلی» را خودت بنویس؛ با دکمهٔ «انتشار» در products.json ذخیره می‌شود تا بعداً برایِ «ناموجود» شدنِ محصول استفاده شود.</p>
           <div id="acc-stock"><p class="hint">هنوز فروشی ثبت نشده.</p></div>
+        </div>
         </div>
       </section>
 
@@ -390,7 +443,7 @@
   <script src="../js/icons.js" defer></script>
   <script src="../js/payments.js" defer></script>
   <script src="../js/api.js" defer></script>
-  <script src="admin.js?v=2" defer></script>
+  <script src="admin.js?v=3" defer></script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

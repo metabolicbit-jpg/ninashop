@@ -781,21 +781,27 @@
         '<div class="hint" style="margin:0">' + R.fa(c[1].n) + ' سفارش</div></div>';
     }).join('');
 
-    /* ۱۴ روزِ اخیر: نمودارِ میله‌ایِ ساده */
+    /* ۱۴ روزِ اخیر: دو ردیفِ ۷تایی که همه در عرضِ صفحه جا می‌شوند
+       (قبلاً ۱۴ ستونِ پهن در یک ردیف بود و صفحه اسکرولِ افقی می‌خورد) */
     var days = [];
     for (var i = 13; i >= 0; i--) {
       var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
       var nxt = d.getTime() + 86400000;
-      days.push({ label: d.toLocaleDateString('fa-IR', { day: 'numeric', month: 'short' }), s: accSum(paid, d.getTime(), nxt).sum });
+      days.push({
+        day: d.toLocaleDateString('fa-IR', { day: 'numeric' }),
+        mon: d.toLocaleDateString('fa-IR', { month: 'short' }),
+        s: accSum(paid, d.getTime(), nxt).sum
+      });
     }
     var maxD = Math.max.apply(null, days.map(function (x) { return x.s; }).concat([1]));
     document.getElementById('acc-days').innerHTML =
-      '<div style="display:flex;align-items:flex-end;gap:4px;height:110px">' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end">' +
       days.map(function (x) {
-        var h = Math.max(4, Math.round(x.s / maxD * 100));
-        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px" title="' + R.esc(x.label) + ': ' + R.faG(x.s) + ' تومان">' +
-          '<div style="width:100%;max-width:26px;height:' + h + '%;background:var(--brand,#b04a6a);border-radius:4px 4px 0 0"></div>' +
-          '<div class="hint" style="font-size:10px;margin:0;white-space:nowrap">' + x.label + '</div></div>';
+        var h = Math.max(4, Math.round(x.s / maxD * 60));
+        return '<div style="flex:1 1 calc((100% - 36px)/7);min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px" title="' + R.esc(x.day) + ' ' + R.esc(x.mon) + ': ' + R.faG(x.s) + ' تومان">' +
+          '<div style="font-size:9px;line-height:1;white-space:nowrap;overflow:hidden;max-width:100%">' + (x.s ? R.faG(x.s) : '') + '</div>' +
+          '<div style="width:72%;max-width:30px;height:' + h + 'px;background:var(--brand,#b04a6a);border-radius:4px 4px 0 0' + (x.s ? '' : ';opacity:.25') + '"></div>' +
+          '<div style="font-size:9px;line-height:1.35;text-align:center;color:var(--ink-soft,#777)"><b style="font-weight:600;color:var(--ink,#222)">' + x.day + '</b><br>' + x.mon + '</div></div>';
       }).join('') + '</div>';
 
     /* ۶ ماهِ اخیر با تقویمِ شمسیِ مرورگر */
@@ -832,6 +838,25 @@
         '<div style="font-size:17px;font-weight:700;color:' + col + '">' + R.faG(c[1]) + ' <span style="font-size:12px;font-weight:400">تومان</span></div></div>';
     }).join('');
     renderExpenses();
+
+    /* خلاصهٔ امروز: فروش، سفارش، هزینه و سودِ از ساعتِ ۰ امروز (ساعتِ خودت) */
+    var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    var t1 = t0.getTime() + 86400000;
+    var todaySum = accSum(paid, t0.getTime(), t1);
+    var expToday = accExpenses.filter(function (e) { return e.at >= t0.getTime() && e.at < t1; })
+      .reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
+    document.getElementById('acc-today').innerHTML = [
+      ['فروشِ امروز', todaySum.sum],
+      ['سفارشِ امروز', todaySum.n],
+      ['هزینهٔ امروز', expToday],
+      ['سودِ امروز', todaySum.sum - expToday]
+    ].map(function (c) {
+      var val = (c[0] === 'سفارشِ امروز') ? R.fa(c[1]) : R.faG(c[1]) + ' <span style="font-size:11px;font-weight:400">تومان</span>';
+      var col = (c[0] === 'سودِ امروز' && c[1] < 0) ? '#e8536f' : 'inherit';
+      return '<div style="flex:1;min-width:calc(50% - 4px);background:var(--surface,#f5f5f7);border-radius:12px;padding:9px 12px">' +
+        '<div class="hint" style="margin:0;font-size:12px">' + c[0] + '</div>' +
+        '<div style="font-size:16px;font-weight:700;color:' + col + '">' + val + '</div></div>';
+    }).join('');
 
     /* انبار: همهٔ محصولات با فروخته‌شده و موجودیِ فعلیِ قابلِ ویرایش */
     var stock = j.stock || [];
@@ -1424,12 +1449,16 @@
     document.getElementById('panelBox').style.display = '';
     var bn = document.querySelector('.bottom-nav');
     if (bn) bn.style.display = '';
+    var mb = document.getElementById('menuBtn');
+    if (mb) mb.style.display = '';
   }
   function showLogin() {
     document.getElementById('loginBox').style.display = '';
     document.getElementById('panelBox').style.display = 'none';
     var bn = document.querySelector('.bottom-nav');
     if (bn) bn.style.display = 'none';
+    var mb = document.getElementById('menuBtn');
+    if (mb) mb.style.display = 'none';
   }
 
   /* ---------- اتصالِ رویدادها ---------- */
@@ -1579,6 +1608,35 @@
     on('savePayments', 'click', savePayments);
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
+    /* زیرِ تب‌هایِ حسابداری: فروش / هزینه و سود / انبار */
+    var subtabs = document.querySelector('.acc-subtabs');
+    if (subtabs) subtabs.addEventListener('click', function (e) {
+      var b = e.target.closest('.acc-subtab');
+      if (!b) return;
+      subtabs.querySelectorAll('.acc-subtab').forEach(function (x) { x.classList.toggle('active', x === b); });
+      var map = { sales: 'acc-sec-sales', expenses: 'acc-sec-expenses', stock: 'acc-sec-stock' };
+      Object.keys(map).forEach(function (k) {
+        var el = document.getElementById(map[k]);
+        if (el) el.style.display = (k === b.dataset.accsub) ? '' : 'none';
+      });
+    });
+
+    /* به‌روزرسانیِ خودکارِ حسابداری هر ۶۰ ثانیه (وقتی تب باز و صفحه دیده می‌شود) */
+    var accTimer = setInterval(function () {
+      var pane = document.getElementById('pane-accounting');
+      if (pane && pane.classList.contains('active') && document.visibilityState === 'visible' && adminToken()) loadAccounting(true);
+    }, 60000);
+
+    /* منویِ همبرگری: باز و بسته شدنِ کشو */
+    function closeMenu() { var o = document.getElementById('menuOverlay'); if (o) o.style.display = 'none'; }
+    on('menuBtn', 'click', function () { var o = document.getElementById('menuOverlay'); if (o) o.style.display = ''; });
+    on('menuClose', 'click', closeMenu);
+    var mo = document.getElementById('menuOverlay');
+    if (mo) mo.addEventListener('click', function (e) { if (e.target === mo) closeMenu(); });
+    document.querySelectorAll('#menuDrawer .admin-tab').forEach(function (tab) {
+      tab.addEventListener('click', closeMenu);
+    });
+
     on('syncAccounting', 'click', function () { loadAccounting(false); });
     on('salesCsv', 'click', exportSalesCsv);
     on('expCsv', 'click', exportExpensesCsv);
