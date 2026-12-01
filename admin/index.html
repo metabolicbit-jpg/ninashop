@@ -37,6 +37,7 @@
       color: var(--accent-ink, #fff); font-weight: 700;
     }
     /* ---------- ظاهرِ حرفه‌ایِ پنل (الگویِ اپ‌هایِ فروشگاهی، تمِ بانویی) ---------- */
+    .admin-pane { scroll-margin-top: 80px; } /* وقتی پنل با scrollIntoView بالا می‌آید، هدرِ چسبان رویِ عنوانش نیفتد */
     .panel-card h3 .ic { color: var(--accent); }
     .acc-hero { display: flex; align-items: center; gap: 12px; margin: 2px 0 16px; }
     .acc-hero-mark {
@@ -59,21 +60,24 @@
     .acc-date-card .hint { font-size: .7rem; }
     .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
     @media (min-width: 640px) { .stat-grid { grid-template-columns: repeat(4, 1fr); } }
+    /* کاشیِ آمارِ عمودی (آیکن بالا، عدد پایین) — در عرضِ کمِ گوشی هم هیچ متنی
+       از باکس بیرون نمی‌زند: هر سطر nowrap است و اگر جا نشود سه‌نقطه می‌خورد */
     .stat-tile {
       background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-s);
-      padding: 10px 12px; display: flex; gap: 10px; align-items: center; min-width: 0;
+      padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0;
     }
+    .stat-head { display: flex; align-items: center; gap: 7px; min-width: 0; margin-bottom: 4px; }
     .stat-bubble {
-      width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0;
+      width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0;
       display: grid; place-items: center;
       background: color-mix(in srgb, var(--accent) 16%, var(--surface));
       color: var(--accent);
     }
-    .stat-bubble .ic { width: 19px; height: 19px; }
-    .stat-tile .lbl { font-size: .72rem; color: var(--muted); line-height: 1.6; }
-    .stat-tile .val { font-size: .98rem; font-weight: 800; line-height: 1.6; white-space: nowrap; }
+    .stat-bubble .ic { width: 15px; height: 15px; }
+    .stat-tile .lbl { font-size: .73rem; color: var(--muted); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stat-tile .val { font-size: 1.05rem; font-weight: 800; line-height: 1.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .stat-tile .val small { font-size: .68rem; font-weight: 400; color: var(--muted); }
-    .stat-tile .sub { font-size: .68rem; color: var(--muted); line-height: 1.6; }
+    .stat-tile .sub { font-size: .7rem; color: var(--muted); line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sub.up { color: #2e9e6b; }
     .sub.down { color: #e8536f; }
     .chart-toggle {
@@ -266,10 +270,17 @@
         </div>
       </section>
 
-      <!-- سفارش‌ها -->
+      <!-- سفارش‌ها — چیدمانِ تازه مثلِ حسابداری: عنوانِ بزرگ، شمارنده‌ها، تبِ وضعیت -->
       <section class="admin-pane" id="pane-orders">
+        <div class="acc-hero">
+          <div class="acc-hero-mark"><i data-ic="box"></i></div>
+          <div>
+            <h2>سفارش‌ها</h2>
+            <p>خواندن، تأیید و ارسالِ سفارش‌هایِ مشتری‌ها</p>
+          </div>
+        </div>
         <div class="panel-card">
-          <h3><i data-ic="box"></i> ثبتِ سفارشِ مشتری</h3>
+          <h3><i data-ic="eye"></i> ثبتِ سفارشِ مشتری</h3>
           <p class="hint">مشتری بعد از پرداخت، پیامِ آماده‌ای در واتساپ می‌فرستد که «کدِ سفارش» دارد. کلِ آن پیام را این‌جا بچسبان؛ پنل سفارش را می‌خواند.</p>
           <div class="field"><textarea id="o-payload" rows="4" dir="ltr" placeholder="NINA1.… (یا کلِ متنِ پیامِ مشتری)"></textarea></div>
           <button class="btn btn-primary btn-sm" id="decodeOrder"><i data-ic="eye"></i> خواندنِ سفارش</button>
@@ -283,6 +294,13 @@
             <button class="btn btn-primary btn-sm" id="syncOrders" style="align-self:end"><i data-ic="rotate"></i> هم‌گام‌سازی با سرور</button>
           </div>
           <p class="hint" id="o-sync-msg" style="display:none"></p>
+          <div id="orders-counts" class="stat-grid" style="margin:12px 0"></div>
+          <div class="acc-subtabs" id="orders-subtabs" role="tablist">
+            <button class="acc-subtab active" data-ofilter="all">همه</button>
+            <button class="acc-subtab" data-ofilter="sent">در انتظارِ بررسی</button>
+            <button class="acc-subtab" data-ofilter="paid">تأییدشده</button>
+            <button class="acc-subtab" data-ofilter="shipped">ارسال‌شده</button>
+          </div>
           <details class="sms-setup">
             <summary>تأییدِ خودکارِ پرداخت با پیامکِ بانکی</summary>
             <p class="hint">متنِ پیامکِ واریزی را این‌جا بچسبان و «تطبیق و تأیید» را بزن؛ سرور رقم را با مبلغِ انگشت‌نگارِ سفارش‌هایِ باز تطبیق می‌دهد و سفارشِ خورده را خودکار «تأیید شد» می‌کند (موجودی هم همان‌جا کم می‌شود). می‌توانی چند پیامک را با هم پیست کنی؛ هر مبلغی (ریال یا تومان) که با سفارشی بخورد همان‌جا تأیید می‌شود و گزارشِ کامل می‌آید. برایِ خودکارسازیِ کامل، خودکارِ گوشی (MacroDroid) با هر پیامکِ بانکی همین درخواست را خودکار می‌فرستد — قالبش پایین است.</p>
@@ -516,7 +534,7 @@
   <script src="../js/icons.js" defer></script>
   <script src="../js/payments.js" defer></script>
   <script src="../js/api.js" defer></script>
-  <script src="admin.js?v=4" defer></script>
+  <script src="admin.js?v=5" defer></script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

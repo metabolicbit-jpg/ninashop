@@ -45,7 +45,7 @@ def check(name, cond, extra=''):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    page = browser.new_page(viewport={'width': 360, 'height': 800})
     errors = []
     page.on('pageerror', lambda e: errors.append('pageerror: ' + str(e)))
     page.on('console', lambda m: errors.append('console: ' + m.text)
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
 
     check('بدونِ خطایِ جاوااسکریپت', not errors, ' | '.join(errors[:3]))
-    check('عنوانِ بزرگِ حسابداری هست', page.locator('.acc-hero h2').text_content() == 'حسابداری')
+    check('عنوانِ بزرگِ حسابداری هست', page.locator('#pane-accounting .acc-hero h2').text_content() == 'حسابداری')
     check('کارتِ تاریخِ شمسی پر شد', '۱۴۰۵' in (page.locator('#acc-date-j').text_content() or ''), page.locator('#acc-date-j').text_content())
     check('کارتِ تاریخِ میلادی پر شد', '/' in (page.locator('#acc-date-g').text_content() or ''), page.locator('#acc-date-g').text_content())
     check('خلاصهٔ امروز: ۴ کاشی', page.locator('#acc-today .stat-tile').count() == 4)
@@ -108,6 +108,39 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check('حالتِ شب: نمودار همچنان هست', page.locator('#acc-chart svg').count() == 1)
     check('حالتِ شب: بدونِ خطا', not errors, ' | '.join(errors[:3]))
+
+    # --- بخشِ سفارش‌ها: تب‌بندی و شمارنده‌ها ---
+    page.click('.bottom-nav a[data-pane="orders"]')
+    page.wait_for_timeout(400)
+    check('عنوانِ بزرگِ سفارش‌ها هست', page.locator('#pane-orders .acc-hero h2').text_content() == 'سفارش‌ها')
+    check('شمارنده‌ها: ۴ کاشی', page.locator('#orders-counts .stat-tile').count() == 4)
+    check('تب‌هایِ سفارش: ۴ تب', page.locator('#orders-subtabs .acc-subtab').count() == 4)
+    # (لیستِ سفارش‌ها به دادهٔ واقعیِ ریپو وابسته است؛ فقط نبودِ خطا و رندر چک می‌شود)
+
+    # هیچ متنی از کاشی‌ها بیرون نمی‌زند (عرضِ ۳۶۰ مثلِ A50): یا کامل جا شود
+    # یا با text-overflow:ellipsis بریده شود — هیچ‌کدام نباید عمودی بشکند
+    overflow = page.evaluate("""(() => {
+      let bad = [];
+      document.querySelectorAll('.stat-tile, .acc-date-card').forEach(el => {
+        if (el.scrollWidth > el.clientWidth + 1) bad.push('box: ' + el.textContent.trim().slice(0, 20));
+      });
+      document.querySelectorAll('.stat-tile .lbl, .stat-tile .val, .stat-tile .sub, .acc-date-card b').forEach(el => {
+        if (el.scrollWidth > el.clientWidth + 1) bad.push('cut: ' + el.textContent.trim().slice(0, 20));
+      });
+      return bad;
+    })()""")
+    check('بدونِ سرریز یا بریدگیِ متن در کاشی‌ها (۳۶۰px)', len(overflow) == 0, ' | '.join(overflow[:3]))
+    scroll_w2 = page.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')
+    check('سفارش‌ها هم بدونِ اسکرولِ افقی', scroll_w2 <= 0, 'اضافه: ' + str(scroll_w2) + 'px')
+
+    # تبِ «در انتظارِ بررسی»: فیلتر باید فقط سفارش‌هایِ همان وضعیت را بگذارد
+    page.click('#orders-subtabs button[data-ofilter="sent"]')
+    page.wait_for_timeout(200)
+    list_txt = page.locator('#ordersList').text_content()
+    n_sent = page.evaluate("document.querySelectorAll('#ordersList .order-item').length")
+    check('تبِ وضعیت: فیلتر اعمال شد (لیست یا پیامِ خالی)',
+          n_sent > 0 or 'با این وضعیت نیست' in list_txt, 'items=' + str(n_sent))
+    page.click('#orders-subtabs button[data-ofilter="all"]')
 
     page.screenshot(path='/home/thaura/acc-night.png', full_page=True)
 

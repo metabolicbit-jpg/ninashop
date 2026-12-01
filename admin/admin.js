@@ -768,13 +768,15 @@
   var accLast = null;         /* آخرین دادهٔ حسابداری — برایِ تغییرِ حالتِ نمودار بدونِ دوباره‌خوانی */
   var accChartMode = 'week';  /* «week» یا «month» */
 
-  /* کاشیِ آمار با حبابِ آیکن‌دار — رنگش از تمِ بانویی می‌آید (روز و شب هر دو درست) */
+  /* کاشیِ آمارِ عمودی — آیکن و برچسب بالا، عدد پایین؛ در عرضِ کمِ گوشی هم
+     هیچ سطر نمی‌شکند و اگر متنی جا نشود سه‌نقطه می‌خورد، نه بیرونِ باکس */
   function statTile(icon, label, valueHtml, sub, subClass) {
-    return '<div class="stat-tile"><div class="stat-bubble"><i data-ic="' + icon + '"></i></div>' +
-      '<div style="min-width:0"><div class="lbl">' + label + '</div>' +
+    return '<div class="stat-tile">' +
+      '<div class="stat-head"><div class="stat-bubble"><i data-ic="' + icon + '"></i></div>' +
+      '<div class="lbl">' + label + '</div></div>' +
       '<div class="val">' + valueHtml + '</div>' +
       (sub ? '<div class="sub' + (subClass ? ' ' + subClass : '') + '">' + sub + '</div>' : '') +
-      '</div></div>';
+      '</div>';
   }
 
   /* عددِ فشرده برایِ محورِ عمودیِ نمودار: ۱۲٫۵ م / ۸۰۰ ه / ۷۵۰ */
@@ -1147,18 +1149,41 @@
     msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '». مشتری همان را در صفحهٔ پرداخت می‌بیند (منبعِ حقیقت D1 است).', true);
   }
 
+  var ordFilter = 'all'; /* تبِ فعالِ سفارش‌ها: همه یا یک وضعیت */
+
+  /* چهار کاشیِ شمارندهٔ بالای لیستِ سفارش‌ها */
+  function renderOrderCounts() {
+    var box = document.getElementById('orders-counts');
+    if (!box) return;
+    var os = data.orders || [];
+    var t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    var today = os.filter(function (o) { return o.created >= t0.getTime(); }).length;
+    var by = function (st) { return os.filter(function (o) { return o.status === st; }).length; };
+    var pending = by('sent');
+    box.innerHTML =
+      statTile('sparkles', 'سفارشِ امروز', R.fa(today) + ' <small>سفارش</small>') +
+      statTile('clock', 'در انتظارِ بررسی', R.fa(pending) + ' <small>سفارش</small>', pending ? 'نیاز به تأیید' : '', pending ? 'down' : '') +
+      statTile('check', 'تأییدشده', R.fa(by('paid')) + ' <small>سفارش</small>') +
+      statTile('truck', 'ارسال‌شده', R.fa(by('shipped')) + ' <small>سفارش</small>');
+  }
+
   function renderOrders() {
     var box = document.getElementById('ordersList');
     if (!box) return;
-    if (!(data.orders || []).length) {
-      box.innerHTML = '<p class="hint">هنوز سفارشی ثبت نشده. کدِ پیامِ مشتری را در کادرِ بالا بچسبان.</p>';
+    renderOrderCounts();
+    var list = (data.orders || []).slice().reverse();
+    if (ordFilter !== 'all') list = list.filter(function (o) { return o.status === ordFilter; });
+    if (!list.length) {
+      box.innerHTML = '<p class="hint">' + (ordFilter === 'all'
+        ? 'هنوز سفارشی ثبت نشده. کدِ پیامِ مشتری را در کادرِ بالا بچسبان.'
+        : 'سفارشی با این وضعیت نیست.') + '</p>';
       return;
     }
     var pii = piiLoad();
     var opts = Object.keys(ORDER_STATUS).map(function (k) {
       return '<option value="' + k + '">' + ORDER_STATUS[k] + '</option>';
     }).join('');
-    box.innerHTML = data.orders.slice().reverse().map(function (o) {
+    box.innerHTML = list.map(function (o) {
       var p = (pii[o.code] && pii[o.code].buyer) || {};
       var lines = (o.items || []).map(function (it) {
         return R.esc(it.name) + (it.size ? ' (' + R.esc(it.size) + ')' : '') + ' ×' + R.fa(it.qty);
@@ -1189,7 +1214,7 @@
       b.addEventListener('click', function () { applyOrder(b.getAttribute('data-apply')); });
     });
     /* انتخابگرِ وضعیت رویِ وضعیتِ فعلی بنشیند */
-    data.orders.forEach(function (o) {
+    list.forEach(function (o) {
       var sel = document.getElementById('st-' + o.code);
       if (sel) sel.value = o.status;
     });
@@ -1710,6 +1735,16 @@
       accChartMode = b.getAttribute('data-chartmode');
       tog.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
       renderChart();
+    });
+
+    /* تب‌هایِ وضعیتِ سفارش‌ها: همه / در انتظارِ بررسی / تأییدشده / ارسال‌شده */
+    var osub = document.getElementById('orders-subtabs');
+    if (osub) osub.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-ofilter]');
+      if (!b) return;
+      ordFilter = b.getAttribute('data-ofilter');
+      osub.querySelectorAll('button').forEach(function (x) { x.classList.toggle('active', x === b); });
+      renderOrders();
     });
 
     /* به‌روزرسانیِ خودکارِ حسابداری هر ۶۰ ثانیه (وقتی تب باز و صفحه دیده می‌شود) */
