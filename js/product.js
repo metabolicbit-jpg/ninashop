@@ -109,8 +109,6 @@
         '</div>'
       : '<div class="order-box">' +
           '<button type="button" class="btn btn-primary" id="addCart">' + R.icon('bag') + ' افزودن به سبدِ خرید</button>' +
-          '<a class="btn btn-ghost" id="orderWa" href="' + orderLink(p, site) + '" target="_blank" rel="noopener">' + R.icon('whatsapp') + ' سفارشِ سریع در واتساپ</a>' +
-          '<a class="btn btn-ghost" data-channel="instagram" href="' + ((site.channels && site.channels.instagram) || '#') + '" target="_blank" rel="noopener">' + R.icon('instagram') + ' پیام در اینستاگرام</a>' +
           '<span class="order-note">' + R.icon('shield') + ' بسته‌بندیِ محرمانه — ' + R.esc(site.shipping || 'ارسال به سراسر ایران') + '</span>' +
         '</div>';
     page.innerHTML =
@@ -123,7 +121,7 @@
           (p.badge ? '<span class="chip" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">' + R.esc(p.badge) + '</span>' : '')) +
         '<div class="product-price-row"><span class="price">' + R.faPrice(p.price) + ' <small>تومان</small></span>' + old + '</div>' +
         stockHTML +
-        '<p class="product-desc">' + R.esc(p.desc || '') + '</p>' +
+        '<div class="desc-box"><h3>' + R.icon('sparkles') + ' توضیحاتِ محصول</h3><p>' + R.esc(p.desc || '') + '</p></div>' +
         '<div class="spec">' +
           (p.fabric ? '<div class="spec-row">' + R.icon('leaf') + '<span><b>جنس:</b> ' + R.esc(p.fabric) + '</span></div>' : '') +
           (p.sizes && p.sizes.length ? '<div class="spec-row">' + R.icon('shirt') + '<span><b>سایز:</b></span><span class="chips">' + sizeChips + '</span></div>' : '') +

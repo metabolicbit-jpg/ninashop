@@ -616,6 +616,14 @@
     var c = idx === null ? { name: '', intro: '' } : JSON.parse(JSON.stringify(data.categories[idx]));
     editingC = { idx: idx, c: c };
     set('c-name', c.name); set('c-intro', c.intro);
+    pendingCatImg = null; catImgRemoved = false;
+    var prev = document.getElementById('c-img-prev');
+    if (prev) {
+      if (c.image) { prev.src = c.image + (c.imgVer ? '?v=' + c.imgVer : ''); prev.hidden = false; }
+      else { prev.hidden = true; prev.removeAttribute('src'); }
+    }
+    var fi = document.getElementById('c-img');
+    if (fi) fi.value = '';
     document.getElementById('catEditor').style.display = '';
   }
 
@@ -627,6 +635,13 @@
     if (!c.name) { msg('pubMsg', 'نامِ دسته لازم است.', false); return; }
     var dup = (data.categories || []).filter(function (x) { return x.name === c.name; })[0];
     if (dup && data.categories[editingC.idx] !== dup) { msg('pubMsg', 'دسته‌ای با این نام هست.', false); return; }
+    if (catImgRemoved) { c.image = ''; c.imgVer = ''; }
+    if (pendingCatImg) {
+      var path = 'assets/cats/cat-' + (editingC.idx === null ? data.categories.length : editingC.idx) + '.png';
+      pendingUploads.push({ path: path, b64: pendingCatImg });
+      c.image = path; c.imgVer = Date.now();
+    }
+    pendingCatImg = null; catImgRemoved = false;
     if (editingC.idx === null) data.categories.push(c);
     else data.categories[editingC.idx] = c;
     saveLocal(); markDirty('categories');
@@ -652,6 +667,8 @@
 
   /* ---------- بنرهایِ صفحهٔ اصلی: ۳ کارتِ رنگی با عکس و متنِ قابلِ تنظیم ---------- */
   var pendingBannerImg = [null, null, null];
+  var pendingCatImg = null;      /* عکسِ کاورِ دسته (base64) */
+  var catImgRemoved = false;
   var bannerImgRemoved = [false, false, false];
 
   function fillBanners() {
@@ -2051,6 +2068,22 @@
     });
     on('addCategory', 'click', function () { openCEditor(null); });
     on('saveCategory', 'click', saveCategory);
+    on('c-img', 'change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      compressImagePNG(f, 600).then(function (b64) {
+        pendingCatImg = b64; catImgRemoved = false;
+        var img = document.getElementById('c-img-prev');
+        if (img) { img.src = 'data:image/png;base64,' + b64; img.hidden = false; }
+      }).catch(function () { msg('pubMsg', 'عکس خوانده نشد.', false); });
+    });
+    on('c-img-remove', 'click', function () {
+      pendingCatImg = null; catImgRemoved = true;
+      var img = document.getElementById('c-img-prev');
+      if (img) { img.hidden = true; img.removeAttribute('src'); }
+      var fi = document.getElementById('c-img');
+      if (fi) fi.value = '';
+    });
     on('cancelC', 'click', function () {
       document.getElementById('catEditor').style.display = 'none'; editingC = null;
     });

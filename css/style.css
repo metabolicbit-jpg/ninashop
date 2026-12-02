@@ -274,7 +274,7 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
   display: inline-block;
   background: #e8536f; color: #fff;
   font-size: .78rem; font-weight: 700;
-  padding: 3px 10px; border-radius: 999px;
+  padding: 3px 10px; border-radius: 7px;
 }
 .sparkle {
   position: absolute; color: var(--accent);
@@ -518,6 +518,22 @@ html[data-theme='night'] .cover::after {
 .product-price-row { display: flex; align-items: baseline; gap: 10px; margin: 14px 0; }
 .product-price-row .price { font-size: 1.5rem; }
 .product-desc { color: var(--muted); margin-bottom: 18px; }
+/* کاورِ توضیحاتِ محصول در صفحهٔ خرید */
+.desc-box {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+}
+.desc-box h3 {
+  display: flex; align-items: center; gap: 7px;
+  font-size: .92rem; font-weight: 700;
+  color: var(--accent-dark);
+  margin: 0 0 8px;
+}
+.desc-box h3 svg { width: 16px; height: 16px; }
+.desc-box p { margin: 0; color: var(--muted); line-height: 1.9; font-size: .9rem; white-space: pre-line; }
 .spec { display: grid; gap: 10px; margin-bottom: 22px; }
 .spec-row {
   display: flex; align-items: center; gap: 10px;

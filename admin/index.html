@@ -483,6 +483,14 @@
         <div class="panel-card" id="catEditor" style="display:none">
           <div class="field"><label>نامِ دسته (مثلاً: شُرت زنانه)</label><input id="c-name"></div>
           <div class="field"><label>معرفیِ سئویی (۲–۳ جمله — در صفحهٔ دسته و نتیجهٔ گوگل نشان داده می‌شود)</label><textarea id="c-intro" rows="5"></textarea></div>
+          <div class="field">
+            <label>عکسِ کاورِ دسته (دایرهٔ زیرِ اسلایدر — اگر نگذاری، عکسِ اولین محصولِ دسته نشان داده می‌شود)</label>
+            <div class="banner-img-row">
+              <img id="c-img-prev" class="banner-prev" alt="" hidden>
+              <input type="file" id="c-img" accept="image/*" class="banner-upload">
+              <button class="mini-btn danger" id="c-img-remove" type="button">حذفِ عکس</button>
+            </div>
+          </div>
           <div style="display:flex;gap:10px">
             <button class="btn btn-primary btn-sm" id="saveCategory"><i data-ic="save"></i> ذخیره</button>
             <button class="btn btn-ghost btn-sm" id="cancelC">انصراف</button>

@@ -274,7 +274,11 @@
         var first = products.filter(function (p) {
           return p.status !== 'hidden' && p.category === c.name;
         })[0];
-        var inner = first ? coverInner(first) : '<div class="cover">' + R.icon('heart') + '</div>';
+        /* اگر مدیر برای دسته عکسِ کاور گذاشته باشد، همان نشان داده می‌شود؛
+           وگرنه عکسِ اولین محصولِ دسته */
+        var inner = c.image
+          ? '<div class="cover with-img"><img src="' + R.esc(c.image) + (c.imgVer ? '?v=' + c.imgVer : '') + '" alt="' + R.esc(c.name) + '" loading="lazy"></div>'
+          : (first ? coverInner(first) : '<div class="cover">' + R.icon('heart') + '</div>');
         return '<a class="cat-cover" href="category.html?id=' + encodeURIComponent(c.name) + '" aria-label="دستهٔ ' + R.esc(c.name) + '">' +
           inner + '<span>' + R.esc(c.name) + '</span></a>';
       }).join('');
