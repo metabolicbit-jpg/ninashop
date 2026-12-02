@@ -641,6 +641,8 @@
     var s = data.site;
     set('s-name', s.name); set('s-tagline', s.tagline); set('s-about', s.about);
     set('s-domain', s.domain); set('s-shipping', s.shipping); set('s-guarantee', s.guarantee);
+    var nb = document.getElementById('s-noindex');
+    if (nb) nb.checked = !!s.noindex;
     var c = s.channels || {};
     set('s-instagram', c.instagram); set('s-telegram', c.telegram);
     set('s-whatsapp', c.whatsapp); set('s-phone', c.phone);
@@ -737,6 +739,8 @@
     data.site.tagline = get('s-tagline');
     data.site.about = get('s-about');
     data.site.domain = get('s-domain').replace(/\/+$/, '');
+    var nb = document.getElementById('s-noindex');
+    data.site.noindex = !!(nb && nb.checked);
     data.site.shipping = get('s-shipping');
     data.site.guarantee = get('s-guarantee');
     saveLocal(); markDirty('site');
