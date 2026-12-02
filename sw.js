@@ -11,9 +11,11 @@
    - اگر شبکه دیر جواب داد، اول همان صفحه از کش پیدا می‌شود
      (حتی بدونِ پارامترِ آدرس)؛ صفحهٔ اصلی فقط آخرین پناه است
    ============================================================ */
-var CACHE = 'nina_v28'; /* v28: مسیرِ /api از سرویس‌ورکر خارج شد — درخواستِ API
-   دیگر مهلتِ ۸ ثانیه‌ای و Response.error نمی‌گیرد؛ جوابِ واقعیِ سرور
-   (حتی 404) مستقیم به مرورگر می‌رسد (باگِ ERR_FAILED در api/content/*) */
+var CACHE = 'nina_v29'; /* v29: مقاوم به اینترنتِ ناپایدار (همراه اول) —
+   ۱) مهلتِ صفحات ۸→۲۰ ثانیه، داده ۶→۸، کد ۲.۵→۴؛
+   ۲) نصبِ کش اگر نیمه‌تمام ماند یک بارِ دیگر تلاش می‌شود؛
+   ۳) صفحه‌ای که نه در کش است نه از شبکه می‌آید، به‌جایِ خطایِ خالیِ
+      کروم (ERR_FAILED) صفحهٔ فارسیِ «تلاش دوباره» می‌گیرد */
 var CORE = [
   './',
   'index.html',
@@ -50,11 +52,32 @@ var CORE = [
   'assets/fonts/Vazirmatn-var.woff2'
 ];
 
+/* صفحهٔ «تلاش دوباره»: وقتی صفحه نه در کش است نه از شبکه می‌آید، به‌جایِ
+   خطایِ خامِ کروم این صفحهٔ فارسیِ هم‌تمِ سایت نشان داده می‌شود */
+var OFFLINE_HTML = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>اتصال برقرار نشد</title><style>' +
+  'body{font-family:Vazirmatn,Tahoma,sans-serif;background:#fdeff3;color:#8e3a52;' +
+  'display:grid;place-items:center;min-height:100vh;margin:0;padding:24px}' +
+  '.card{background:#fff;border-radius:20px;padding:32px 24px;max-width:340px;width:100%;' +
+  'box-shadow:0 8px 30px rgba(229,106,146,.15);text-align:center}' +
+  'h1{font-size:1.1rem;margin:0 0 8px}p{font-size:.85rem;color:#a06a7e;margin:0 0 20px;line-height:1.9}' +
+  'button{background:#e56a92;color:#fff;border:0;border-radius:12px;padding:12px 28px;' +
+  'font:inherit;font-weight:700;cursor:pointer}' +
+  '</style></head><body><div class="card"><h1>اتصال برقرار نشد</h1>' +
+  '<p>این صفحه هنوز در حافظهٔ گوشی ذخیره نشده و اینترنت به سایت نمی‌رسد.<br>دکمهٔ زیر را بزن تا دوباره تلاش شود.</p>' +
+  '<button onclick="location.reload()">تلاش دوباره</button></div></body></html>';
+
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
+      /* رویِ اینترنتِ ناپایدار (مثلِ همراه اول) ممکن است چند فایل در بارِ اول
+         دانلود نشوند و صفحه‌هایشان بعداً ERR_FAILED بدهد؛ هر فایلِ شکست‌خورده
+         یک بارِ دیگر تلاش می‌شود */
       return Promise.all(CORE.map(function (u) {
-        return c.add(u).catch(function () {});  /* یکی نبود، بقیه نصب شوند */
+        return c.add(u).catch(function () {
+          return c.add(u).catch(function () {});
+        });
       }));
     }).then(function () { return self.skipWaiting(); })
   );
@@ -94,9 +117,9 @@ self.addEventListener('fetch', function (e) {
       new Promise(function (resolve) {
         var settled = false;
         /* داده (JSON) با no-cache می‌رود تا کشِ HTTPِ مرورگر نسخهٔ کهنه را
-           به‌جایِ شبکه پس ندهد؛ صفحات (navigate) رویِ اینترنتِ موبایلِ ایران
-           ۸ ثانیه فرصت دارند، بقیهٔ کد ۲.۵ ثانیه */
-        var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, isData ? 6000 : (isNav ? 8000 : 2500));
+           به‌جایِ شبکه پس ندهد؛ رویِ اینترنتِ ناپایدار (همراه اول) صفحات
+           ۲۰ ثانیه فرصت دارند، داده ۸ ثانیه، بقیهٔ کد ۴ ثانیه */
+        var timer = setTimeout(function () { if (!settled) { settled = true; resolve(null); } }, isData ? 8000 : (isNav ? 20000 : 4000));
         /* نکتهٔ مهم: درخواستِ ناوبریِ مرورگر redirect mode اش manual است؛ اگر
            همان request را بفرستیم، ریدایرکت‌هایِ کلودفلر (مثل product.html → product)
            جوابِ خالیِ opaqueredirect می‌دهند (status 0) و صفحهٔ اشتباه یا خطا می‌آید.
@@ -132,7 +155,13 @@ self.addEventListener('fetch', function (e) {
               /* صفحهٔ اصلی فقط جوابِ خودش است؛ هرگز محتوایِ هوم را جایِ
                  صفحهٔ دیگر نشان نده — خطایِ شبکه صادق‌تر از صفحهٔ اشتباه است */
               if (url.pathname === '/' || url.pathname === '/index.html') return caches.match('./');
-              return Response.error();
+              /* به‌جایِ خطایِ خالیِ کروم (net::ERR_FAILED) یک صفحهٔ فارسیِ تمیز
+                 با دکمهٔ «تلاش دوباره» — کاربر می‌فهمد شبکه نرسیده، نه اینکه
+                 فکر کند سایت خراب است */
+              return new Response(OFFLINE_HTML, {
+                status: 503,
+                headers: { 'Content-Type': 'text/html; charset=utf-8' }
+              });
             });
           }
           return res || Response.error();
