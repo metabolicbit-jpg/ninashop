@@ -31,7 +31,13 @@
     var i = hostIdx;
 
     function attempt() {
-      var headers = { 'Content-Type': 'application/json' };
+      /* Content-Type فقط برایِ درخواستِ دارایِ بدنه (POST/PUT/PATCH).
+         هدرِ اضافه روی GET باعثِ پیش‌پروازِ CORS (یک OPTIONS اضافه پیش از
+         هر درخواستِ بین‌دامنه‌ای) می‌شد؛ رویِ اینترنتِ کندِ اپراتورها این
+         یعنی دو برابرِ رفت‌وبرگشت برایِ هر خواندن. GET بدونِ این هدر
+         «درخواستِ ساده» است و مرورگر مستقیم می‌فرستد. */
+      var headers = {};
+      if (body) headers['Content-Type'] = 'application/json';
       if (token) headers['Authorization'] = 'Bearer ' + token;
       var ctrl = ('AbortController' in window) ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : null;

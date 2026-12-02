@@ -26,7 +26,7 @@
   function coverInner(p, big) {
     if (p.image) {
       return '<div class="cover with-img' + (p.bare ? ' bare' : '') + '" style="' + (p.bare ? '' : coverStyle(p)) + '">' +
-        '<img src="' + R.esc(R.imgSrc(p)) + '" alt="' + R.esc(p.name) + '" loading="lazy">' +
+        '<img src="' + R.esc(R.imgSrc(p)) + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async">' +
         '</div>';
     }
     if (p.art && R.ART && R.ART[p.art]) {
@@ -151,7 +151,7 @@
     var HEARTS = '<svg viewBox="0 0 120 120" fill="none" stroke="rgba(255,255,255,.30)" stroke-width="2.5" stroke-linejoin="round"><path d="M60 96C38 78 22 62 22 44a20 20 0 0 1 38-8 20 20 0 0 1 38 8c0 18-16 34-38 52z"/><path d="M30 34c-8 2-14 8-14 16" opacity=".6"/></svg>';
     box.innerHTML = list.map(function (b, i) {
       var img = b.image
-        ? '<img src="' + R.esc(b.image) + (b.imgVer ? '?v=' + b.imgVer : '') + '" alt="" loading="lazy">'
+        ? '<img src="' + R.esc(b.image) + (b.imgVer ? '?v=' + b.imgVer : '') + '" alt="" loading="lazy" decoding="async">'
         : '';
       return '<a class="cat-banner2 b' + (i + 1) + '" href="' + R.esc(b.link || '#') + '" aria-label="' + R.esc(b.title || '') + '">' +
         '<span class="cb-deco" aria-hidden="true">' + HEARTS + '</span>' +
@@ -277,7 +277,7 @@
         /* اگر مدیر برای دسته عکسِ کاور گذاشته باشد، همان نشان داده می‌شود؛
            وگرنه عکسِ اولین محصولِ دسته */
         var inner = c.image
-          ? '<div class="cover with-img"><img src="' + R.esc(c.image) + (c.imgVer ? '?v=' + c.imgVer : '') + '" alt="' + R.esc(c.name) + '" loading="lazy"></div>'
+          ? '<div class="cover with-img"><img src="' + R.esc(c.image) + (c.imgVer ? '?v=' + c.imgVer : '') + '" alt="' + R.esc(c.name) + '" loading="lazy" decoding="async"></div>'
           : (first ? coverInner(first) : '<div class="cover">' + R.icon('heart') + '</div>');
         return '<a class="cat-cover" href="category.html?id=' + encodeURIComponent(c.name) + '" aria-label="دستهٔ ' + R.esc(c.name) + '">' +
           inner + '<span>' + R.esc(c.name) + '</span></a>';
