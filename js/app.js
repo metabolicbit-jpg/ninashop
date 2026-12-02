@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/app.js  (منطقِ صفحهٔ اصلی)
+   بانویی — js/app.js  (منطقِ صفحهٔ اصلی)
    ============================================================ */
 (function () {
   'use strict';
@@ -295,9 +295,9 @@
       var list = products.filter(function (p) {
         return p.status !== 'hidden' && p.category === slug;
       });
-      document.title = (c ? c.name : slug || 'دسته‌بندی') + ' | ' + (site && site.name ? site.name : 'نینا شاپ');
+      document.title = (c ? c.name : slug || 'دسته‌بندی') + ' | ' + (site && site.name ? site.name : 'بانویی');
       var m = document.querySelector('meta[name="description"]');
-      if (m) m.setAttribute('content', c && c.intro ? c.intro.slice(0, 155) : 'محصولاتِ ' + slug + ' از بوتیکِ نینا شاپ');
+      if (m) m.setAttribute('content', c && c.intro ? c.intro.slice(0, 155) : 'محصولاتِ ' + slug + ' از بوتیکِ بانویی');
       var t = document.getElementById('catTitle');
       if (t) t.textContent = c ? c.name : (slug || 'دسته‌بندی');
       var intro = document.getElementById('catIntro');
@@ -654,7 +654,7 @@
 
   /* ---------- محتوای سایت از site.json ---------- */
   function renderSite() {
-    document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+    document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
     document.querySelectorAll('[data-site="tagline"]').forEach(function (el) { el.textContent = site.tagline || ''; });
     document.querySelectorAll('[data-site="about"]').forEach(function (el) { el.textContent = site.about || ''; });
     document.querySelectorAll('[data-site="shipping"]').forEach(function (el) { el.textContent = site.shipping || ''; });
@@ -676,38 +676,19 @@
     if (y) y.textContent = R.fa(new Date().getFullYear());
   }
 
-  /* ---------- منویِ موبایل ---------- */
-  function bindMenu() {
-    var btn = document.getElementById('menuBtn');
-    var nav = document.getElementById('mobileNav');
-    if (!btn || !nav) return;
-    btn.addEventListener('click', function () {
-      var open = nav.classList.toggle('open');
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      btn.innerHTML = R.icon(open ? 'xmark' : 'bars');
-    });
-    nav.querySelectorAll('a').forEach(function (a) {
-      a.addEventListener('click', function () {
-        nav.classList.remove('open');
-        btn.innerHTML = R.icon('bars');
-        btn.setAttribute('aria-expanded', 'false');
-      });
-    });
-  }
-
   /* ---------- خطاها را قورت نده؛ جدا از رندر ---------- */
+  /* منویِ همبری در js/icons.js به‌صورتِ مشترک برای همهٔ صفحه‌ها بسته می‌شود */
   function boot() {
     R.initTheme();
     R.bindThemeToggle();
     R.paintIcons();
-    bindMenu();
     R.bindBottomNav();
     R.registerSW();
     var y = document.getElementById('year');
     if (y) y.textContent = R.fa(new Date().getFullYear());
 
     var siteP = R.fetchJSON('data/site.json').then(function (s) { site = s; })
-      .catch(function () { site = { name: 'نینا شاپ', channels: {} }; });
+      .catch(function () { site = { name: 'بانویی', channels: {} }; });
     var prodP = R.fetchJSON('data/products.json').then(function (p) { products = p || []; })
       .catch(function () { products = []; });
     var testP = R.fetchJSON('data/testimonials.json').then(function (t) { testimonials = t || []; })

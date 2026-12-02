@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/icons.js  (کدِ مشترکِ سایت و پنل)
+   بانویی — js/icons.js  (کدِ مشترکِ سایت و پنل)
    آیکون‌ها: اسپرایتِ SVG داخلی — هیچ CDN، هیچ فونتِ بیرونی
    قواعد: esc() برای هر محتوای پویا، fa() برای هر عددِ نمایشی
    ============================================================ */
@@ -311,13 +311,15 @@
   function bindBottomNav() {
     var nav = document.querySelector('.bottom-nav');
     if (!nav) return;
-    var page = location.pathname.split('/').pop();
+    var page = location.pathname.split('/').pop().replace(/\.html$/, '');
     var key =
-      (page === '' || page === 'index.html') ? (location.hash === '#products' ? 'products' : 'home') :
-      page === 'wishlist.html' ? 'wish' :
-      (page === 'blog.html' || page === 'post.html') ? 'blog' :
-      page === 'faq.html' ? 'faq' :
-      (page === 'product.html' || page === 'category.html') ? 'products' : '';
+      (page === '' || page === 'index') ? (location.hash === '#products' ? 'products' : 'home') :
+      page === 'wishlist' ? 'wish' :
+      page === 'checkout' ? 'cart' :
+      page === 'account' ? 'account' :
+      (page === 'blog' || page === 'post') ? 'blog' :
+      page === 'faq' ? 'faq' :
+      (page === 'product' || page === 'category') ? 'products' : '';
     if (!key) return;
     var a = nav.querySelector('a[data-bn="' + key + '"]');
     if (a) a.classList.add('active');
@@ -339,20 +341,55 @@
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
 
-  /* ---------- دکمهٔ پنلِ کاربری در سربرگِ همهٔ صفحه‌ها ---------- */
-  function injectAccountBtn() {
-    if (location.pathname.indexOf('/admin') !== -1) return;
-    var box = document.querySelector('.header-actions');
-    if (!box || box.querySelector('.account-btn')) return;
-    var a = document.createElement('a');
-    a.className = 'icon-btn account-btn';
-    a.href = 'account.html';
-    a.setAttribute('aria-label', 'پنلِ کاربری');
-    a.title = 'پنلِ کاربری';
-    a.innerHTML = icon('user');
-    box.insertBefore(a, box.firstChild);
+  /* ---------- منویِ همبریِ مشترک: باز/بسته + پر کردنِ دسته‌ها ----------
+     در همهٔ صفحه‌ها کار می‌کند (app.js دیگر خودش نمی‌بَندد تا دوباره بسته نشود) */
+  function bindMobileMenu() {
+    var btn = document.getElementById('menuBtn');
+    var nav = document.getElementById('mobileNav');
+    if (!btn || !nav || btn.dataset.mnavBound) return;
+    btn.dataset.mnavBound = '1';
+    btn.addEventListener('click', function () {
+      var open = nav.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.innerHTML = icon(open ? 'xmark' : 'bars');
+    });
+    nav.addEventListener('click', function (e) {
+      if (e.target.closest('a')) {
+        nav.classList.remove('open');
+        btn.innerHTML = icon('bars');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
   }
-  document.addEventListener('DOMContentLoaded', injectAccountBtn);
+
+  function fillMnavCats() {
+    var box = document.getElementById('mnavCats');
+    if (!box || box.dataset.mnavFilled) return;
+    box.dataset.mnavFilled = '1';
+    fetchJSON('data/categories.json').then(function (cats) {
+      var list = (cats || []).filter(function (c) { return c && c.name; });
+      if (!list.length) { box.style.display = 'none'; return; }
+      box.innerHTML = '<div class="mnav-cats-title">دسته‌بندی‌ها</div>' +
+        '<div class="mnav-cats-grid">' + list.map(function (c) {
+          var img = c.image
+            ? '<img src="' + esc(c.image) + (c.imgVer ? '?v=' + c.imgVer : '') + '" alt="" loading="lazy">'
+            : '<span class="mnav-cat-ph">' + icon('heart') + '</span>';
+          return '<a class="mnav-cat" href="category.html?id=' + encodeURIComponent(c.name) + '" aria-label="دستهٔ ' + esc(c.name) + '">' +
+            img + '<span>' + esc(c.name) + '</span></a>';
+        }).join('') + '</div>';
+      paintIcons();
+    }).catch(function () { box.style.display = 'none'; });
+  }
+
+  function initChrome() {
+    bindMobileMenu();
+    fillMnavCats();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initChrome);
+  } else {
+    initChrome();
+  }
 
   window.Nina = {
     ICONS: ICONS, icon: icon, paintIcons: paintIcons,

@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — admin/admin.js  (پنلِ مدیریت)
+   بانویی — admin/admin.js  (پنلِ مدیریت)
    ویرایش در مرورگر + انتشار با GitHub Contents API
    توکن فقط در localStorageِ همین گوشی می‌ماند.
    ============================================================ */
@@ -229,7 +229,7 @@
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          message: 'پنلِ نینا شاپ: به‌روزرسانیِ ' + path,
+          message: 'پنلِ بانویی: به‌روزرسانیِ ' + path,
           content: contentB64,
           sha: sha || undefined
         })
@@ -752,7 +752,7 @@
     msg('pubMsg', 'بنرها ذخیره شد. برای دیدن در سایت، «انتشار» را بزن.', true);
   }
   function saveSite() {
-    data.site.name = get('s-name') || 'نینا شاپ';
+    data.site.name = get('s-name') || 'بانویی';
     data.site.tagline = get('s-tagline');
     data.site.about = get('s-about');
     data.site.domain = get('s-domain').replace(/\/+$/, '');
@@ -901,7 +901,7 @@
     } catch (e) {}
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('نینا شاپ — تأییدِ پرداخت', { body: t, dir: 'rtl', lang: 'fa' });
+        new Notification('بانویی — تأییدِ پرداخت', { body: t, dir: 'rtl', lang: 'fa' });
       }
     } catch (e) {}
   }
@@ -1467,7 +1467,7 @@
         ctx.textAlign = 'right';
         ctx.fillStyle = 'rgba(120,60,90,.8)';
         ctx.font = '500 30px Vazirmatn, sans-serif';
-        ctx.fillText((data.site && data.site.name) || 'نینا شاپ', W - 48, 64);
+        ctx.fillText((data.site && data.site.name) || 'بانویی', W - 48, 64);
         ctx.fillStyle = '#3d2430';
         ctx.font = '700 56px Vazirmatn, sans-serif';
         ctx.fillText(p.name || '', W - 48, H - 116);
@@ -2164,7 +2164,7 @@
         R.fetchJSON('../data/categories.json').catch(function () { return null; }),
         R.fetchJSON('../data/orders.json').catch(function () { return null; })
       ]).then(function (res) {
-        data.site = res[0] || { name: 'نینا شاپ', tagline: '', about: '', domain: '', channels: {} };
+        data.site = res[0] || { name: 'بانویی', tagline: '', about: '', domain: '', channels: {} };
         data.products = res[1] || [];
         data.testimonials = res[2] || [];
         data.posts = res[3] || [];

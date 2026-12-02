@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/account.js  (پنلِ کاربریِ مشتری)
+   بانویی — js/account.js  (پنلِ کاربریِ مشتری)
    تب‌بندی: سفارش‌ها / سبد / علاقه‌مندی‌ها / حساب
    ورود با ایمیل و رمز: نشستِ ۳۰ روزه در localStorage (nina_v1_session).
    سفارش‌هایی که هنگامِ خرید با همین ایمیل ثبت شده باشند از سرور
@@ -309,7 +309,7 @@
     R.paintIcons();
     var y = document.getElementById('year');
     if (y) y.textContent = R.fa(new Date().getFullYear());
-    document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = 'نینا شاپ'; });
+    document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = 'بانویی'; });
 
     bind();
     R.fetchJSON('data/products.json').catch(function () { return []; }).then(function (ps) {

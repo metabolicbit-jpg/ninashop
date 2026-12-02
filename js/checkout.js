@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/checkout.js  (صفحهٔ سبدِ خرید و ثبتِ سفارش)
+   بانویی — js/checkout.js  (صفحهٔ سبدِ خرید و ثبتِ سفارش)
    ============================================================ */
 (function () {
   'use strict';
@@ -263,11 +263,11 @@
     if (y) y.textContent = R.fa(new Date().getFullYear());
 
     Promise.all([
-      R.fetchJSON('data/site.json').catch(function () { return { name: 'نینا شاپ', channels: {} }; }),
+      R.fetchJSON('data/site.json').catch(function () { return { name: 'بانویی', channels: {} }; }),
       R.fetchJSON('data/products.json').catch(function () { return []; })
     ]).then(function (res) {
       site = res[0] || {}; products = res[1] || [];
-      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
       var ig = document.querySelector('[data-channel="instagram"]');
       if (ig && site.channels && site.channels.instagram) ig.href = site.channels.instagram;
       render();

@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>سبدِ خرید و پرداخت | نینا شاپ</title>
-  <meta name="description" content="تکمیلِ سفارش در بوتیکِ نینا شاپ — پرداختِ کارت به کارت با کدِ سفارشِ یکتا.">
+  <title>سبدِ خرید و پرداخت | بانویی</title>
+  <meta name="description" content="تکمیلِ سفارش در بوتیکِ بانویی — پرداختِ کارت به کارت با کدِ سفارشِ یکتا.">
   <meta name="theme-color" content="#e56a92">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="نینا شاپ">
+  <meta name="apple-mobile-web-app-title" content="بانویی">
   <link rel="preload" href="assets/fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script src="js/icons.js" defer></script>
@@ -24,14 +24,31 @@
 <body>
   <header class="header">
     <div class="wrap header-in">
-      <a class="brand" href="./" aria-label="نینا شاپ — صفحهٔ اصلی">
+      <a class="brand" href="./" aria-label="بانویی — صفحهٔ اصلی">
         <span class="brand-mark"><i data-ic="sparkles"></i></span>
-        <span data-site="name">نینا شاپ</span>
+        <span data-site="name">بانویی</span>
       </a>
       <div class="header-actions">
+        <a class="icon-btn user-btn" href="account.html" aria-label="پنلِ کاربری"><i data-ic="user"></i></a>
         <button class="icon-btn theme-btn" aria-label="تغییر پوستهٔ شب و روز"></button>
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="باز کردن منو" aria-expanded="false"><i data-ic="bars"></i></button>
       </div>
     </div>
+    <nav class="mobile-nav" id="mobileNav" aria-label="منوی موبایل">
+    <div class="mnav-main">
+      <a href="./"><i data-ic="sparkles"></i> صفحهٔ اصلی</a>
+      <a href="./#products"><i data-ic="shirt"></i> فروشگاه</a>
+      <a href="checkout.html"><i data-ic="bag"></i> سبد خرید</a>
+      <a href="account.html"><i data-ic="user"></i> ورود و ثبتِ نام</a>
+    </div>
+    <div class="mnav-cats" id="mnavCats"></div>
+    <div class="mnav-sub">
+      <a href="blog.html">وبلاگ</a>
+      <a href="faq.html">سوالاتِ متداول</a>
+      <a href="./#about">دربارهٔ ما</a>
+      <a href="./#contact">تماس با ما</a>
+    </div>
+  </nav>
   </header>
 
   <main id="main" class="wrap">
@@ -52,18 +69,18 @@
   <footer class="footer">
     <div class="wrap">
       <div class="footer-bottom">
-        <span>© <span id="year"></span> <span data-site="name">نینا شاپ</span> — همهٔ حقوق محفوظ است</span>
+        <span>© <span id="year"></span> <span data-site="name">بانویی</span> — همهٔ حقوق محفوظ است</span>
         <a data-channel="instagram" href="#" target="_blank" rel="noopener"><i data-ic="instagram"></i> اینستاگرام</a>
       </div>
     </div>
   </footer>
 
   <nav class="bottom-nav" aria-label="ناوبریِ موبایل">
-    <a href="./" data-bn="home"><i data-ic="sparkles"></i><span>خانه</span></a>
-    <a href="./#products" data-bn="products"><i data-ic="shirt"></i><span>محصولات</span></a>
-    <a href="wishlist.html" data-bn="wish"><i data-ic="heart"></i><span>علاقه‌مندی</span></a>
-    <a href="blog.html" data-bn="blog"><i data-ic="pen"></i><span>وبلاگ</span></a>
-    <a href="faq.html" data-bn="faq"><i data-ic="message"></i><span>پرسش</span></a>
-  </nav>
+      <a href="./" data-bn="home"><i data-ic="sparkles"></i><span>خانه</span></a>
+      <a href="./#products" data-bn="products"><i data-ic="shirt"></i><span>محصولات</span></a>
+      <a href="checkout.html" data-bn="cart" class="cart-tab"><i data-ic="bag"></i><span>سبد خرید</span></a>
+      <a href="wishlist.html" data-bn="wish"><i data-ic="heart"></i><span>علاقه‌مندی</span></a>
+      <a href="account.html" data-bn="account"><i data-ic="user"></i><span>حساب</span></a>
+    </nav>
 </body>
 </html>

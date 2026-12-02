@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/product.js  (صفحهٔ محصول + اسکیمای Product)
+   بانویی — js/product.js  (صفحهٔ محصول + اسکیمای Product)
    ============================================================ */
 (function () {
   'use strict';
@@ -54,7 +54,7 @@
   }
 
   function render(p, site, all) {
-    document.title = p.name + ' | ' + (site.name || 'نینا شاپ');
+    document.title = p.name + ' | ' + (site.name || 'بانویی');
     var desc = (p.desc || '').slice(0, 155);
     var m = document.querySelector('meta[name="description"]');
     if (m) m.setAttribute('content', desc);
@@ -118,7 +118,7 @@
         '<div class="title-row"><h1>' + R.esc(p.name) + '</h1>' +
         '<button type="button" class="wish-btn big' + (R.wishHas(p.id) ? ' active' : '') + '" data-wish="' + R.esc(p.id) + '" aria-label="افزودن به علاقه‌مندی‌ها">' + R.icon('heart') + '</button></div>' +
         (soon ? '<span class="chip soon-chip">به‌زودی</span>' :
-          (p.badge ? '<span class="chip" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">' + R.esc(p.badge) + '</span>' : '')) +
+          (p.badge ? '<span class="chip badge-chip" style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)">' + R.esc(p.badge) + '</span>' : '')) +
         '<div class="product-price-row"><span class="price">' + R.faPrice(p.price) + ' <small>تومان</small></span>' + old + '</div>' +
         stockHTML +
         '<div class="desc-box"><h3>' + R.icon('sparkles') + ' توضیحاتِ محصول</h3><p>' + R.esc(p.desc || '') + '</p></div>' +
@@ -218,7 +218,7 @@
           'name': p.name,
           'description': p.desc || '',
           'category': p.category || '',
-          'brand': { '@type': 'Brand', 'name': site.name || 'نینا شاپ' },
+          'brand': { '@type': 'Brand', 'name': site.name || 'بانویی' },
           'offers': {
             '@type': 'Offer',
             'price': String(p.price),
@@ -254,11 +254,11 @@
 
     var id = new URLSearchParams(location.search).get('id');
     Promise.all([
-      R.fetchJSON('data/site.json').catch(function () { return { name: 'نینا شاپ', channels: {} }; }),
+      R.fetchJSON('data/site.json').catch(function () { return { name: 'بانویی', channels: {} }; }),
       R.fetchJSON('data/products.json').catch(function () { return []; })
     ]).then(function (res) {
       var site = res[0], all = res[1] || [];
-      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
       var ch = site.channels || {};
       var ig = document.querySelector('[data-channel="instagram"]');
       if (ig && ch.instagram) ig.href = ch.instagram;

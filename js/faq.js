@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/faq.js  (پرسش‌هایِ پرتکرار + اسکیمای FAQPage)
+   بانویی — js/faq.js  (پرسش‌هایِ پرتکرار + اسکیمای FAQPage)
    ============================================================ */
 (function () {
   'use strict';
@@ -15,11 +15,11 @@
     if (y) y.textContent = R.fa(new Date().getFullYear());
 
     Promise.all([
-      R.fetchJSON('data/site.json').catch(function () { return { name: 'نینا شاپ', domain: '' }; }),
+      R.fetchJSON('data/site.json').catch(function () { return { name: 'بانویی', domain: '' }; }),
       R.fetchJSON('data/faq.json').catch(function () { return []; })
     ]).then(function (res) {
       var site = res[0] || {}, faq = res[1] || [];
-      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
       var box = document.getElementById('faqList');
       if (!box) return;
       if (!faq.length) {

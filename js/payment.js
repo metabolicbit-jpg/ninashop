@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/payment.js  (صفحهٔ پرداختِ کارت به کارت + پیگیری)
+   بانویی — js/payment.js  (صفحهٔ پرداختِ کارت به کارت + پیگیری)
    دو کار: راهنمایِ پرداختِ سفارشِ فعال، و فهرستِ «سفارش‌هایِ من».
    وضعیتِ نهایی از فایلِ منتشرشدهٔ ریپو خوانده می‌شود (هر ۳۰ ثانیه).
    ============================================================ */
@@ -356,10 +356,10 @@
     var y = document.getElementById('year');
     if (y) y.textContent = R.fa(new Date().getFullYear());
 
-    R.fetchJSON('data/site.json').catch(function () { return { name: 'نینا شاپ', channels: {} }; })
+    R.fetchJSON('data/site.json').catch(function () { return { name: 'بانویی', channels: {} }; })
       .then(function (s) {
         site = s || {};
-        document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+        document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
         var ig = document.querySelector('[data-channel="instagram"]');
         if (ig && site.channels && site.channels.instagram) ig.href = site.channels.instagram;
 

@@ -1,5 +1,5 @@
 /* ============================================================
-   نینا شاپ — js/blog.js  (وبلاگ: فهرست + مقاله، با اسکیمای Article)
+   بانویی — js/blog.js  (وبلاگ: فهرست + مقاله، با اسکیمای Article)
    ============================================================ */
 (function () {
   'use strict';
@@ -45,12 +45,12 @@
 
   /* ---------- صفحهٔ مقاله ---------- */
   function renderPost(p, site, posts) {
-    document.title = p.title + ' | وبلاگِ ' + (site.name || 'نینا شاپ');
+    document.title = p.title + ' | وبلاگِ ' + (site.name || 'بانویی');
     var desc = (p.excerpt || '').slice(0, 155);
     var m = document.querySelector('meta[name="description"]');
     if (m) m.setAttribute('content', desc);
     var og = document.querySelector('meta[property="og:title"]');
-    if (og) og.setAttribute('content', p.title + ' | ' + (site.name || 'نینا شاپ'));
+    if (og) og.setAttribute('content', p.title + ' | ' + (site.name || 'بانویی'));
     var ogd = document.querySelector('meta[property="og:description"]');
     if (ogd) ogd.setAttribute('content', desc);
     var ogu = document.querySelector('meta[property="og:url"]');
@@ -104,8 +104,8 @@
           'datePublished': p.date || '',
           'dateModified': p.date || '',
           'inLanguage': 'fa-IR',
-          'author': { '@type': 'Organization', 'name': site.name || 'نینا شاپ' },
-          'publisher': { '@type': 'Organization', 'name': site.name || 'نینا شاپ' },
+          'author': { '@type': 'Organization', 'name': site.name || 'بانویی' },
+          'publisher': { '@type': 'Organization', 'name': site.name || 'بانویی' },
           'mainEntityOfPage': domain + '/post.html?id=' + encodeURIComponent(p.id),
           'image': domain + '/assets/og.jpg'
         },
@@ -136,11 +136,11 @@
 
     var id = new URLSearchParams(location.search).get('id');
     Promise.all([
-      R.fetchJSON('data/site.json').catch(function () { return { name: 'نینا شاپ', domain: '' }; }),
+      R.fetchJSON('data/site.json').catch(function () { return { name: 'بانویی', domain: '' }; }),
       R.fetchJSON('data/posts.json').catch(function () { return []; })
     ]).then(function (res) {
       var site = res[0] || {}, posts = res[1] || [];
-      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'نینا شاپ'; });
+      document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
       if (id) {
         var p = byId(posts, id);
         if (!p) {

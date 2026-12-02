@@ -139,24 +139,63 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
   transition: color .2s, border-color .2s, transform .2s;
 }
 .icon-btn:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-1px); }
+/* آدمک و هر آیکونِ داخلِ دکمهٔ سربرگ: دقیقاً وسط */
+.icon-btn i { display: grid; place-items: center; }
+.icon-btn i svg { display: block; }
+/* دکمهٔ فعالِ سربرگ (مثلاً پنلِ کاربری در صفحهٔ حساب): رنگِ متمایز از حالتِ عادی */
+.icon-btn.active {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.icon-btn.active:hover { color: var(--accent-ink); transform: none; }
 .menu-btn { display: none; }
 
-/* منویِ موبایل */
+/* منویِ همبری: سه بخش — اصلی، دسته‌ها، فرعی */
 .mobile-nav {
   display: none;
   position: fixed; inset: var(--header-h) 0 auto 0; z-index: 49;
-  background: var(--glass);
-  backdrop-filter: blur(14px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  padding: 10px 20px 16px;
+  padding: 8px 20px 16px;
+  max-height: calc(100dvh - var(--header-h));
+  overflow-y: auto;
+  box-shadow: 0 18px 40px rgba(0,0,0,.12);
 }
 .mobile-nav.open { display: block; animation: drawdown .22s ease; }
-.mobile-nav a {
-  display: block; padding: 12px 8px;
+.mnav-main { display: flex; flex-direction: column; }
+.mnav-main a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 13px 6px;
   border-bottom: 1px solid var(--border);
-  color: var(--text); font-weight: 500;
+  color: var(--text); font-weight: 600; font-size: 1rem;
 }
-.mobile-nav a:last-child { border-bottom: none; }
+.mnav-main a:last-child { border-bottom: none; }
+.mnav-main a i { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.mnav-main a i svg { width: 20px; height: 20px; }
+.mnav-cats { padding: 14px 0 6px; border-bottom: 1px solid var(--border); }
+.mnav-cats-title { font-size: .78rem; font-weight: 700; color: var(--muted); margin: 0 6px 10px; }
+.mnav-cats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mnav-cat {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 8px 4px 10px;
+  background: var(--tint); border: 1px solid var(--border); border-radius: 12px;
+  font-size: .72rem; font-weight: 600; color: var(--text);
+  text-align: center;
+}
+.mnav-cat img { width: 46px; height: 46px; object-fit: cover; border-radius: 10px; }
+.mnav-cat-ph {
+  width: 46px; height: 46px; display: grid; place-items: center;
+  border-radius: 10px; background: var(--surface); color: var(--accent);
+}
+.mnav-cat-ph svg { width: 20px; height: 20px; }
+.mnav-sub { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0 2px; }
+.mnav-sub a {
+  padding: 8px 16px; border-radius: 999px;
+  background: var(--tint); border: 1px solid var(--border);
+  color: var(--text); font-size: .84rem; font-weight: 600;
+}
+.mnav-sub a:active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
 /* ---------- دکمه‌ها ---------- */
 .btn {
@@ -276,6 +315,8 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
   font-size: .78rem; font-weight: 700;
   padding: 3px 10px; border-radius: 7px;
 }
+/* نشانِ دسته/بجِ صفحهٔ محصول: همان گردیِ کاورِ تخفیف */
+.chip.badge-chip { border-radius: 7px; }
 .sparkle {
   position: absolute; color: var(--accent);
   opacity: .55; animation: twinkle 3.2s ease-in-out infinite;
@@ -916,6 +957,20 @@ html[data-theme='night'] .msg.err { background: #3a2222; }
   .bottom-nav a i svg { width: 21px; height: 21px; }
   .bottom-nav a:active { transform: scale(.93); }
   .bottom-nav a.active { background: var(--tint); color: var(--accent); }
+  /* تبِ وسط: سبدِ خرید — دایرهٔ برجستهٔ بالارفته */
+  .bottom-nav a.cart-tab i {
+    width: 40px; height: 40px;
+    display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink);
+    border-radius: 50%;
+    margin-top: -20px;
+    box-shadow: 0 6px 16px rgba(0,0,0,.18);
+  }
+  .bottom-nav a.cart-tab i svg { width: 20px; height: 20px; }
+  .bottom-nav a.cart-tab.active { background: transparent; color: var(--accent); }
+  .bottom-nav a.cart-tab.active i { background: var(--accent); color: var(--accent-ink); }
+  /* در موبایل سبدِ خرید تبِ خودش را در ناوبریِ پایین دارد؛ دکمهٔ سربرگ تکراری است */
+  .header-actions .cart-btn { display: none; }
 }
 
 /* ---------- توستِ پنل: بازخوردِ ذخیره/انتشار در هر تب ---------- */

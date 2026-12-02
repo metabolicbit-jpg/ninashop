@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>پنلِ کاربری — نینا شاپ</title>
-  <meta name="description" content="سفارش‌ها، خریدهای نیمه‌تمام، سبد و علاقه‌مندی‌های تو در نینا شاپ">
+  <title>پنلِ کاربری — بانویی</title>
+  <meta name="description" content="سفارش‌ها، خریدهای نیمه‌تمام، سبد و علاقه‌مندی‌های تو در بانویی">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
@@ -12,14 +12,31 @@
 <body>
   <header class="header">
     <div class="wrap header-in">
-      <a class="brand" href="./" aria-label="نینا شاپ — صفحهٔ اصلی">
+      <a class="brand" href="./" aria-label="بانویی — صفحهٔ اصلی">
         <span class="brand-mark"><i data-ic="sparkles"></i></span>
-        <span data-site="name">نینا شاپ</span>
+        <span data-site="name">بانویی</span>
       </a>
       <div class="header-actions">
+        <a class="icon-btn user-btn active" href="account.html" aria-label="پنلِ کاربری"><i data-ic="user"></i></a>
         <button type="button" class="icon-btn theme-btn" aria-label="تغییرِ پوستهٔ شب و روز"></button>
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="باز کردن منو" aria-expanded="false"><i data-ic="bars"></i></button>
       </div>
     </div>
+    <nav class="mobile-nav" id="mobileNav" aria-label="منوی موبایل">
+    <div class="mnav-main">
+      <a href="./"><i data-ic="sparkles"></i> صفحهٔ اصلی</a>
+      <a href="./#products"><i data-ic="shirt"></i> فروشگاه</a>
+      <a href="checkout.html"><i data-ic="bag"></i> سبد خرید</a>
+      <a href="account.html"><i data-ic="user"></i> ورود و ثبتِ نام</a>
+    </div>
+    <div class="mnav-cats" id="mnavCats"></div>
+    <div class="mnav-sub">
+      <a href="blog.html">وبلاگ</a>
+      <a href="faq.html">سوالاتِ متداول</a>
+      <a href="./#about">دربارهٔ ما</a>
+      <a href="./#contact">تماس با ما</a>
+    </div>
+  </nav>
   </header>
 
   <main class="wrap">
@@ -28,16 +45,16 @@
   </main>
 
   <footer class="site-footer">
-    <p>© <span id="year"></span> نینا شاپ</p>
+    <p>© <span id="year"></span> بانویی</p>
   </footer>
 
   <nav class="bottom-nav" aria-label="ناوبریِ موبایل">
-    <a href="./" data-bn="home"><i data-ic="sparkles"></i><span>خانه</span></a>
-    <a href="category.html" data-bn="products"><i data-ic="shirt"></i><span>محصولات</span></a>
-    <a href="wishlist.html" data-bn="wish"><i data-ic="heart"></i><span>علاقه‌مندی</span></a>
-    <a href="blog.html" data-bn="blog"><i data-ic="pen"></i><span>وبلاگ</span></a>
-    <a href="faq.html" data-bn="faq"><i data-ic="message"></i><span>پرسش</span></a>
-  </nav>
+      <a href="./" data-bn="home"><i data-ic="sparkles"></i><span>خانه</span></a>
+      <a href="./#products" data-bn="products"><i data-ic="shirt"></i><span>محصولات</span></a>
+      <a href="checkout.html" data-bn="cart" class="cart-tab"><i data-ic="bag"></i><span>سبد خرید</span></a>
+      <a href="wishlist.html" data-bn="wish"><i data-ic="heart"></i><span>علاقه‌مندی</span></a>
+      <a href="account.html" data-bn="account"><i data-ic="user"></i><span>حساب</span></a>
+    </nav>
 
   <script src="js/icons.js" defer></script>
   <script src="js/api.js" defer></script>
