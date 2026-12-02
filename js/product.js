@@ -64,6 +64,10 @@
     if (ogd) ogd.setAttribute('content', desc);
     var ogu = document.querySelector('meta[property="og:url"]');
     if (ogu) ogu.setAttribute('content', (site.domain || '') .replace(/\/$/, '') + '/product.html?id=' + encodeURIComponent(p.id));
+    /* canonicalِ هر محصول با شناسهٔ خودش: بدونِ این، گوگل همهٔ محصولات را
+       نسخهٔ تکراریِ یک صفحه می‌داند و فقط یکی ایندکس می‌شود */
+    var can = document.querySelector('link[rel="canonical"]');
+    if (can) can.setAttribute('href', (site.domain || '').replace(/\/$/, '') + '/product.html?id=' + encodeURIComponent(p.id));
     var ogimg = document.querySelector('meta[property="og:image"]');
     if (ogimg) ogimg.setAttribute('content', (site.domain || '').replace(/\/$/, '') +
       (p.image ? '/assets/og/' + encodeURIComponent(p.id) + '.jpg' + (p.imgVer ? '?v=' + p.imgVer : '') : '/assets/og.jpg'));
