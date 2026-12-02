@@ -129,7 +129,6 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
 }
 .nav a:hover { color: var(--accent); background: var(--tint); }
 .header-actions { display: flex; gap: 8px; margin-inline-start: auto; }
-.nav + .header-actions { margin-inline-start: 0; }
 .icon-btn {
   width: 40px; height: 40px; border-radius: var(--r-s);
   display: grid; place-items: center;

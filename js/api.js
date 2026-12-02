@@ -10,19 +10,56 @@
 
   var BASE = 'https://api.banooi.ir';
 
+  /* میزبان‌هایِ API به ترتیبِ امتیاز:
+     ۱. همان دامنهٔ سایت (banooi.ir/api) — هم‌مبدأ، بدونِ CORS و بدونِ
+        پیش‌پرواز؛ بعضی اپراتورها (مثل همراه اول) زیردامنهٔ api را گم می‌کنند
+        ولی دامنهٔ اصلی را سالم رد می‌کنند.
+     ۲. api.banooi.ir — مسیرِ رسمی. */
+  var hostIdx = 0;
+  function hosts() {
+    var list = [];
+    try {
+      if (location.protocol === 'https:' && /(^|\.)banooi\.ir$/.test(location.hostname)) list.push('');
+    } catch (e) {}
+    list.push(BASE);
+    return list;
+  }
+
   function request(method, path, body, token) {
-    var headers = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = 'Bearer ' + token;
-    return fetch(BASE + path, {
-      method: method,
-      headers: headers,
-      body: body ? JSON.stringify(body) : undefined
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (j) {
-        if (!res.ok) throw new Error(j.error || ('خطایِ ' + res.status));
-        return j;
+    var list = hosts();
+    if (hostIdx >= list.length) hostIdx = 0;
+    var i = hostIdx;
+
+    function attempt() {
+      var headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      var ctrl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 10000) : null;
+      return fetch(list[i] + path, {
+        method: method,
+        headers: headers,
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        if (timer) clearTimeout(timer);
+        /* مسیرِ هم‌مبدأ ۴۰۴ داد (مثلاً routeِ Worker هنوز بسته نشده):
+           میزبانِ بعدی را امتحان کن */
+        if (i < list.length - 1 && (res.status === 404 || res.status === 405)) {
+          i++; return attempt();
+        }
+        return res.json().catch(function () { return {}; }).then(function (j) {
+          if (!res.ok) throw new Error(j.error || ('خطایِ ' + res.status));
+          hostIdx = i;
+          return j;
+        });
+      }, function (err) {
+        if (timer) clearTimeout(timer);
+        /* خطایِ شبکه (Failed to fetch / قطعِ مهلت): میزبانِ بعدی */
+        if (i < list.length - 1) { i++; return attempt(); }
+        throw new Error('اتصال به سرور برقرار نشد؛ لطفاً دوباره امتحان کن');
       });
-    });
+    }
+    return attempt();
   }
 
   window.NinaAPI = {

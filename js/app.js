@@ -355,24 +355,7 @@
       '<p class="hint">هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌ای؛ روی ♥ هر محصول بزن.</p>';
   }
 
-  /* قلبِ علاقه‌مندی: یک‌جا برایِ همهٔ صفحه‌ها (کارت‌ها و صفحهٔ محصول) */
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-wish]');
-    if (!b) return;
-    e.preventDefault();
-    var on = R.wishToggle(b.getAttribute('data-wish'));
-    b.classList.toggle('active', on);
-    /* در صفحهٔ علاقه‌مندی‌ها، حذف یعنی کارت برود */
-    var grid = b.closest('.grid');
-    if (grid && grid.id === 'wishGrid' && !on) {
-      var card = b.closest('.card');
-      if (card) card.remove();
-      var box = document.getElementById('wishGrid');
-      if (box && !box.children.length) {
-        box.innerHTML = '<p class="hint">هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌ای؛ روی ♥ هر محصول بزن.</p>';
-      }
-    }
-  });
+  /* قلبِ علاقه‌مندی حالا در js/icons.js است تا در همهٔ صفحه‌ها کار کند */
 
   /* ---------- بخشِ ویژهٔ صفحهٔ اصلی: استکِ کارت‌ها (Card Stack Carousel) ----------
      هر اسلاید دقیقاً همان کارتِ معمولِ محصول است (هم‌اندازه، هم‌ظاهر، با قلب و

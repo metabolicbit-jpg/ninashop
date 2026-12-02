@@ -9,7 +9,8 @@ keep_vars = true
 # دامنهٔ API: با هر deploy، خودکار ساخته/ترمیم می‌شود تا اتصالِ
 # api.banooi.ir به Worker دیگر به رکوردهایِ DNSِ داشبورد وابسته نماند.
 routes = [
-  { pattern = "api.banooi.ir/*", zone_name = "banooi.ir" }
+  { pattern = "api.banooi.ir/*", zone_name = "banooi.ir" },
+  { pattern = "banooi.ir/api/*", zone_name = "banooi.ir" }
 ]
 
 # دیتابیسِ D1 — بعد از ساختِ دیتابیس در داشبورد، شناسه‌اش را

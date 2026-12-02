@@ -392,6 +392,26 @@
   function initChrome() {
     bindMobileMenu();
     fillMnavCats();
+    /* قلبِ علاقه‌مندی: یک‌جا برایِ همهٔ صفحه‌ها (کارت‌ها، صفحهٔ محصول، علاقه‌مندی‌ها).
+       قبلاً در app.js بود که در همهٔ صفحه‌ها لود نمی‌شود و قلبِ صفحهٔ محصول
+       بی‌پاسخ می‌ماند. */
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-wish]');
+      if (!b) return;
+      e.preventDefault();
+      var on = wishToggle(b.getAttribute('data-wish'));
+      b.classList.toggle('active', on);
+      /* در صفحهٔ علاقه‌مندی‌ها، حذف یعنی کارت برود */
+      var grid = b.closest('.grid');
+      if (grid && grid.id === 'wishGrid' && !on) {
+        var card = b.closest('.card');
+        if (card) card.remove();
+        var box = document.getElementById('wishGrid');
+        if (box && !box.children.length) {
+          box.innerHTML = '<p class="hint">هنوز چیزی به علاقه‌مندی‌ها اضافه نکرده‌ای؛ روی ♥ هر محصول بزن.</p>';
+        }
+      }
+    });
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initChrome);
