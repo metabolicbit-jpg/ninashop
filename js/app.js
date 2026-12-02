@@ -82,8 +82,8 @@
     var soon = p.status === 'soon';
     var order = soon
       ? '<span class="card-order soon">به‌زودی</span>'
-      : '<a class="card-order" href="' + orderLink(p) + '" target="_blank" rel="noopener" data-act="order">' +
-          R.icon('message') + ' سفارش</a>';
+      : '<a class="card-order" href="product.html?id=' + encodeURIComponent(p.id) + '" aria-label="خریدِ ' + R.esc(p.name) + '">' +
+          R.icon('bag') + ' خرید</a>';
     return '' +
       '<article class="card reveal">' +
         '<button type="button" class="wish-btn' + (R.wishHas(p.id) ? ' active' : '') + '" data-wish="' + R.esc(p.id) + '" aria-label="افزودن به علاقه‌مندی‌ها">' + R.icon('heart') + '</button>' +
