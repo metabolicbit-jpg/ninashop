@@ -3,3 +3,15 @@
 # برد، دکمه‌ها و تب‌هایِ تازه بی‌اثر می‌شوند (باگِ تبِ خالیِ حسابداری).
 /admin/*
   Cache-Control: no-store, must-revalidate
+
+# داده و صفحه‌ها: همیشه تازه. بدونِ این هدر، پروکسی‌هایِ واسط
+# (اپراتورِ موبایل، فیلترشکن) جواب را دقیقه‌ها تا نیم‌ساعت کش می‌کنند
+# و ویرایشِ پنل با تأخیرِ زیاد به بازدیدکننده می‌رسد.
+/*.html
+  Cache-Control: no-cache, must-revalidate
+/data/*
+  Cache-Control: no-cache, must-revalidate
+/sitemap.xml
+  Cache-Control: no-cache, must-revalidate
+/sw.js
+  Cache-Control: no-cache, must-revalidate

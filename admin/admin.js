@@ -1704,11 +1704,49 @@
             }
           });
       }).catch(function (e) {
-        /* اتصال یا دسترسی مشکل داشت: قبل از فرستادنِ فایل‌ها، با یک گزارشِ روشن بایست */
-        btn.disabled = false;
-        addLog(false, 'اتصال به گیت‌هاب برقرار نشد — هیچ فایلی فرستاده نشد', [ghErrText(e)]);
-        showResult(false, '⚠️ انتشار متوقف شد: اتصال به گیت‌هاب', [ghErrText(e), '', 'متنِ بالا با دکمهٔ کپی برداشته می‌شود.']);
-        msg('pubMsg', 'انتشار متوقف شد — جزئیات در جعبهٔ زیر.', false);
+        /* گیت‌هاب در دسترس نیست: مسیرِ زندهٔ D1 را کامل بفرست تا سایتِ فوری
+           به‌روز شود؛ فقط بک‌آپِ گیت‌هاب برای دفعهٔ بعد می‌ماند. قبلاً اینجا
+           همه‌چیز متوقف می‌شد و ویرایش‌ها با تأخیرِ طولانی می‌رسیدند. */
+        var d1paths = paths.filter(function (p) {
+          var k = Object.keys(FILES).filter(function (x) { return FILES[x] === p; })[0];
+          return k !== 'sitemap';
+        });
+        if (!d1paths.length || !window.NinaAPI || !localStorage.getItem('nina_v1_admin_token')) {
+          btn.disabled = false;
+          addLog(false, 'اتصال به گیت‌هاب برقرار نشد — هیچ فایلی فرستاده نشد', [ghErrText(e)]);
+          showResult(false, '⚠️ انتشار متوقف شد: اتصال به گیت‌هاب', [ghErrText(e), '', 'متنِ بالا با دکمهٔ کپی برداشته می‌شود.']);
+          msg('pubMsg', 'انتشار متوقف شد — جزئیات در جعبهٔ زیر.', false);
+          return;
+        }
+        msg('pubMsg', 'گیت‌هاب قطع است؛ انتشارِ زندهٔ D1…', true);
+        return runSeq(d1paths, function (path) {
+          var key = Object.keys(FILES).filter(function (k) { return FILES[k] === path; })[0];
+          var text = key === 'site' ? data.site : data[key];
+          /* سپرِ حریمِ خصوصی اینجا هم برقرار است: ordersِ عمومی هرگز buyer ندارد */
+          if (key === 'orders') {
+            text = (text || []).map(function (o) {
+              var c = {}; Object.keys(o).forEach(function (k) { if (k !== 'buyer') c[k] = o[k]; }); return c;
+            });
+          }
+          var tk = localStorage.getItem('nina_v1_admin_token');
+          return withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, text); })
+            .then(function () { okItems.push(path + ' (D1)'); },
+                  function (er) { errItems.push(path + ' ← D1: ' + ((er && er.message) || 'خطا')); });
+        }).then(function () {
+          btn.disabled = false;
+          saveLocal(); renderDirty();
+          /* dirty عمداً پاک نمی‌شود: بک‌آپِ گیت‌هاب هنوز نرفته و انتشارِ بعدی
+             باید دوباره بفرستد (ارسالِ دوباره به D1 بی‌ضرر است) */
+          addLog(!errItems.length,
+            'گیت‌هاب قطع بود؛ ' + R.fa(okItems.length) + ' فایل فقط در D1 منتشر شد — سایت فوری به‌روز است',
+            errItems);
+          showResult(!errItems.length,
+            errItems.length ? '⚠️ فقط D1 منتشر شد' : '✨ در D1 منتشر شد (گیت‌هاب قطع بود)',
+            ['سایت همین حالا به‌روز است؛ بازدیدکننده‌ها با یک رفرش نسخهٔ تازه را می‌بینند.',
+             'بک‌آپِ گیت‌هاب هنوز نرفته: بعداً که اینترنت درست شد، دوباره «انتشار» را بزن تا به گیت‌هاب هم برود.']
+            .concat(errItems));
+          msg('pubMsg', errItems.length ? 'انتشارِ D1 ناقص ماند' : 'در D1 منتشر شد — گیت‌هاب قطع بود', !errItems.length);
+        });
       });
     }).catch(function (e) {
       /* هر خطایِ پیش‌بینی‌نشده هم به‌جای سکوت، در جعبهٔ گزارش نمایش داده می‌شود */

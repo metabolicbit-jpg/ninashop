@@ -238,10 +238,17 @@
   /* خواندنِ امنِ JSON از url؛ خطا را برمی‌گرداند نه اینکه قورت بدهد */
   var CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories', 'orders'];
   function fetchJSONFile(url) {
-    return fetch(url).then(function (r) {
+    return fetch(url, { cache: 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });
+  }
+  /* مهلتِ سنجیده‌شده: اگر درخواست رویِ شبکه‌ای گیر کرد (اپراتور، فیلترشکن)،
+     صفحه منتظرش نمی‌ماند؛ مسیرِ جایگزین بلافاصله باز می‌شود */
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) {
+      setTimeout(function () { rej(new Error('timeout')); }, ms);
+    })]);
   }
   /* حالتِ آزمایشی: اگر site.noindex روشن باشد، دستورِ «ثبت نکن» به گوگل
      تزریق می‌شود. گوگلِ رندرکنندهٔ جاوااسکریپت آن را می‌فهمد؛ بقیهٔ
@@ -263,7 +270,8 @@
     var m = String(url).match(/data\/([a-z]+)\.json(?:\?.*)?$/);
     var p;
     if (m && window.NinaAPI && CONTENT_KEYS.indexOf(m[1]) > -1) {
-      p = window.NinaAPI.content(m[1]).then(function (r) { return r.data; })
+      p = withTimeout(window.NinaAPI.content(m[1]), 5000)
+        .then(function (r) { return r.data; })
         .catch(function () { return fetchJSONFile(url); });
     } else {
       p = fetchJSONFile(url);

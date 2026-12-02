@@ -30,7 +30,11 @@ function cors(origin) {
 function json(data, status, origin) {
   return new Response(JSON.stringify(data), {
     status: status || 200,
-    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors(origin || ''))
+    headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors(origin || ''), {
+      /* بدونِ این هدر، پروکسی‌هایِ واسط (اپراتور، فیلترشکن) جوابِ GET را
+         دقیقه‌ها تا نیم‌ساعت کش می‌کنند و ویرایشِ تازه به کاربر نمی‌رسد */
+      'Cache-Control': 'no-store, must-revalidate'
+    })
   });
 }
 
@@ -223,7 +227,7 @@ export default {
     const origin = request.headers.get('Origin') || '';
     const path = url.pathname.replace(/\/+$/, '');
 
-    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: Object.assign(cors(origin), { 'Cache-Control': 'no-store' }) });
     if (!path.startsWith('/api/')) return json({ error: 'not found' }, 404, origin);
 
     try {
