@@ -243,15 +243,35 @@
       return r.json();
     });
   }
+  /* حالتِ آزمایشی: اگر site.noindex روشن باشد، دستورِ «ثبت نکن» به گوگل
+     تزریق می‌شود. گوگلِ رندرکنندهٔ جاوااسکریپت آن را می‌فهمد؛ بقیهٔ
+     موتورهایِ جست‌وجو هم همین تگ را استاندارد می‌دانند. */
+  function applyNoindex(d) {
+    try {
+      if (!d || !d.noindex) return;
+      if (document.querySelector('meta[name="robots"]')) return;
+      var m = document.createElement('meta');
+      m.name = 'robots';
+      m.content = 'noindex, nofollow';
+      document.head.appendChild(m);
+    } catch (e) {}
+  }
+
   /* خواندنِ JSON: برای محتوایِ منتشرشده اول D1 (API)، بعد فایلِ ریپو (fallback).
      ۴۰۴ یا قطعیِ API یعنی fallback؛ سایت هرگز به‌خاطرِ D1 نمی‌ایستد. */
   function fetchJSON(url) {
     var m = String(url).match(/data\/([a-z]+)\.json(?:\?.*)?$/);
+    var p;
     if (m && window.NinaAPI && CONTENT_KEYS.indexOf(m[1]) > -1) {
-      return window.NinaAPI.content(m[1]).then(function (r) { return r.data; })
+      p = window.NinaAPI.content(m[1]).then(function (r) { return r.data; })
         .catch(function () { return fetchJSONFile(url); });
+    } else {
+      p = fetchJSONFile(url);
     }
-    return fetchJSONFile(url);
+    if (m && m[1] === 'site') {
+      p = p.then(function (d) { applyNoindex(d); return d; });
+    }
+    return p;
   }
 
   /* ---------- ظاهرِ نرم: reveal با IntersectionObserver (مشترک بینِ همهٔ صفحه‌ها) ---------- */
