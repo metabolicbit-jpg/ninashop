@@ -17,6 +17,10 @@
   /* دادهٔ محلی: {site:…, products:[…], testimonials:[…], posts:[…], faq:[…], orders:[…]} */
   var data = { site: null, products: [], testimonials: [], posts: [], faq: [], categories: [], orders: [] };
   var dirty = {};   /* مسیر → true */
+  /* v40 — تغییرِ تایپ‌نشدهٔ ذخیره‌شده در تبِ سایت: تا وقتی مدیر در تبِ سایت
+     چیزی نوشته و ذخیره نکرده، همگام‌سازیِ زنده نباید فرم را زیرِ دستش
+     عوض کند (مثلِ بقیهٔ کلیدها که editorOpen برایشان نگه می‌دارد) */
+  var siteDirty = false;
   var pendingUploads = [];  /* [{path, base64}] عکس‌هایِ در انتظارِ انتشار */
   var editing = null, editingT = null, editingP = null, editingQ = null, editingC = null;
   var pendingImage = null;  /* {base64, name} عکسِ محصولِ در حالِ ویرایش */
@@ -104,7 +108,10 @@
     return false;
   }
   function markDirty(key) {
-    dirty[FILES[key]] = true;
+    /* v40 — مهرِ زمان: هر «منتشرنشده» با تاریخِ ساخته‌شدنش ذخیره می‌شود تا
+       کهنه‌هایِ چندروزه برای همیشه همگام‌سازی را بلاک نکنند و بعداً انتشارِ
+       همین دستگاه، تغییرِ تازهٔ همکار را با دادهٔ قدیمی بازنویسی نکند */
+    if (!dirty[FILES[key]]) dirty[FILES[key]] = Date.now();
     saveDirty();
     renderDirty();
   }
@@ -112,14 +119,34 @@
      پنل دادهٔ ویرایش‌شده را دارد ولی یادش می‌رود که هنوز منتشر نشده —
      و «انتشار» می‌گوید «تغییری نیست» در حالی که محصول به سایت نرفته است. */
   function saveDirty() {
-    try { localStorage.setItem(K_DIRTY, JSON.stringify(Object.keys(dirty))); } catch (e) {}
+    try { localStorage.setItem(K_DIRTY, JSON.stringify(dirty)); } catch (e) {}
   }
+  /* v40 — انقضایِ «منتشرنشده»هایِ کهنه: ویرایشِ منتشرنشدهٔ بیش از یک شبانه‌روز
+     یعنی تقریباً همیشه کارِ رهاشدهٔ قدیمی است؛ اگر بماند، همگام‌سازیِ زندهٔ
+     همان کلید برای همیشه بلاک می‌شود (پنلِ همکار «برمی‌گشت به قبل») و انتشارِ
+     بعدیِ همین دستگاه، نسخهٔ زندهٔ D1 را با دادهٔ کهنه بازنویسی می‌کرد.
+     منقضی‌شده‌ها پاک می‌شوند و محتوایِ زنده جای آن‌ها را می‌گیرد. */
+  var DIRTY_TTL = 24 * 60 * 60 * 1000;
   function loadDirty() {
     try {
       var valid = Object.keys(FILES).map(function (k) { return FILES[k]; });
-      (JSON.parse(localStorage.getItem(K_DIRTY) || '[]') || []).forEach(function (p) {
-        if (valid.indexOf(p) > -1) dirty[p] = true;
-      });
+      var raw = JSON.parse(localStorage.getItem(K_DIRTY) || '{}') || {};
+      var now = Date.now(), expired = [];
+      if (Array.isArray(raw)) {
+        /* فرمتِ قدیمی (فهرستِ بدونِ تاریخ): از الان شمارش می‌شوند */
+        raw.forEach(function (p) { if (valid.indexOf(p) > -1) dirty[p] = now; });
+      } else {
+        Object.keys(raw).forEach(function (p) {
+          if (valid.indexOf(p) === -1) return;
+          if (typeof raw[p] === 'number' && now - raw[p] > DIRTY_TTL) { expired.push(p); return; }
+          dirty[p] = raw[p];
+        });
+      }
+      if (expired.length) {
+        saveDirty();
+        addLog(true, 'تغییرِ منتشرنشدهٔ کهنهٔ ' + expired.join('، ') +
+          ' (بیش از یک شبانه‌روز) کنار گذاشته شد؛ محتوایِ زندهٔ سایت جای آن را گرفت.');
+      }
     } catch (e) {}
   }
   function clearDirty() {
@@ -135,6 +162,7 @@
      وگرنه ۱) منتشرشدهٔ D1، ۲) اگر منتشر نشده، فایلِ ریپو (همان که سایت نشان می‌دهد). */
   var CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories'];
   function editorOpen(key) {
+    if (key === 'site') return siteDirty;
     if (key === 'products') return !!editing;
     if (key === 'testimonials') return !!editingT;
     if (key === 'posts') return !!editingP;
@@ -142,6 +170,14 @@
     if (key === 'categories') return !!editingC;
     return false;
   }
+  /* هر تایپ یا انتخابی در تبِ سایت، siteDirty را روشن می‌کند؛ ذخیره‌هایِ
+     تبِ سایت (هویت، کانال‌ها، پرداخت، بنرها) آن را خاموش می‌کنند */
+  function markSiteDirty(e) {
+    var el = e.target;
+    if (el && el.closest && el.closest('#pane-site')) siteDirty = true;
+  }
+  document.addEventListener('input', markSiteDirty);
+  document.addEventListener('change', markSiteDirty);
   function adoptContent(key, val, src) {
     if (val == null) return;
     if (JSON.stringify(data[key]) === JSON.stringify(val)) return;
@@ -315,9 +351,18 @@
   /* ---------- گالریِ عکس‌هایِ محصول ----------
      چند عکس همزمان: انتخابِ چندتایی، فشرده‌سازیِ هرکدام در مرورگر،
      انتخابِ عکسِ اصلی (اولی) با ★ و حذفِ تک‌تک با × */
+  /* v40 — ریشهٔ تامنیلِ شکسته: مسیرِ عکس («assets/products/…») نسبت به
+     صفحهٔ پنل (banooi.ir/admin/) حل می‌شد و به banooi.ir/admin/assets/…
+     می‌رسید که وجود ندارد. مسیرهایِ نسبی باید با ../ به ریشهٔ سایت برگردند */
+  function siteSrc(path, ver) {
+    if (!path) return '';
+    var v = ver ? '?v=' + ver : '';
+    if (path.indexOf('data:') === 0 || path.indexOf('http') === 0 || path.indexOf('/') === 0) return path + v;
+    return '../' + path + v;
+  }
   function galItemSrc(g) {
     if (g.b64) return 'data:image/jpeg;base64,' + g.b64;
-    return g.path + (g.ver ? '?v=' + g.ver : '');
+    return siteSrc(g.path, g.ver);
   }
 
   function renderGallery() {
@@ -428,7 +473,7 @@
     box.innerHTML = list.map(function (p) {
       var i = data.products.indexOf(p);
       var swatchInner = p.image
-        ? '<img src="' + R.esc(R.imgSrc(p)) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'
+        ? '<img src="' + R.esc(siteSrc(p.image, p.imgVer)) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'
         : R.icon(p.icon || 'heart');
       return '<div class="admin-item">' +
         '<span class="swatch" style="background:linear-gradient(135deg,' +
@@ -699,7 +744,7 @@
     pendingCatImg = null; catImgRemoved = false;
     var prev = document.getElementById('c-img-prev');
     if (prev) {
-      if (c.image) { prev.src = c.image + (c.imgVer ? '?v=' + c.imgVer : ''); prev.hidden = false; }
+      if (c.image) { prev.src = siteSrc(c.image, c.imgVer); prev.hidden = false; }
       else { prev.hidden = true; prev.removeAttribute('src'); }
     }
     var fi = document.getElementById('c-img');
@@ -804,7 +849,7 @@
     var img = document.getElementById('b-prev-' + (idx + 1));
     if (!img) return;
     if (!src) { img.hidden = true; img.removeAttribute('src'); return; }
-    img.src = isB64 ? src : src + (ver ? '?v=' + ver : '');
+    img.src = isB64 ? src : siteSrc(src, ver);
     img.hidden = false;
   }
   function saveBanners() {
@@ -828,7 +873,7 @@
       arr.push(b);
     }
     data.site.banners = arr;
-    saveLocal(); markDirty('site');
+    saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'بنرها ذخیره شد. برای دیدن در سایت، «انتشار» را بزن.', true);
   }
   function saveSite() {
@@ -840,7 +885,7 @@
     data.site.noindex = !!(nb && nb.checked);
     data.site.shipping = get('s-shipping');
     data.site.guarantee = get('s-guarantee');
-    saveLocal(); markDirty('site');
+    saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'هویتِ سایت ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
   function saveChannels() {
@@ -850,7 +895,7 @@
       whatsapp: get('s-whatsapp'),
       phone: get('s-phone')
     };
-    saveLocal(); markDirty('site');
+    saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'کانال‌ها ذخیره شدند. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
 
@@ -873,7 +918,7 @@
       shippingFee: Math.max(0, Number(R.normDigits(get('p-ship'))) || 0),
       note: get('p-note')
     };
-    saveLocal(); markDirty('site');
+    saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'تنظیماتِ پرداخت ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
 
@@ -2316,11 +2361,15 @@
     bind();
     syncContent();  /* محتوایِ زنده (D1 یا ریپو) با کشِ محلی یکی می‌شود */
     /* هم‌گام‌سازیِ خودکار: پنل همیشه تقریباً زنده است؛ دکمه فقط برای فورِ دستی مانده.
-       هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود. */
-    setInterval(function () { syncOrders(true); }, 30000);
+       هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود یا پنجره فوکوس می‌گیرد.
+       v40 — محتوا هم مثلِ سفارش‌ها همگام می‌شود: قبلاً فقط یک بار در ابتدا
+       می‌آمد و پنلی که باز مانده بود، تغییرِ همکار را هرگز نمی‌دید. */
+    setInterval(function () { syncOrders(true); syncContent(); }, 30000);
+    function liveSync() { syncOrders(true); syncContent(); }
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) syncOrders(true);
+      if (!document.hidden) liveSync();
     });
+    window.addEventListener('focus', liveSync);
   }
 
   if (document.readyState === 'loading') {

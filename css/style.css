@@ -1173,6 +1173,26 @@ html[data-theme='night'] .log-item.err { background: #3a2222; }
 }
 .cart-btn.bump { animation: cartBump .55s cubic-bezier(.22, .9, .3, 1); }
 .bottom-nav a.cart-tab.bump i { animation: cartBump .55s cubic-bezier(.22, .9, .3, 1); }
+
+/* ---------- v40: سبدِ خالی و پر از یک نگاه فرق دارند ----------
+   خالی = کیسهٔ خطی؛ پر = کیسهٔ توپُرِ هم‌تم + قرصِ شمارنده رویِ تبِ
+   ناوبریِ پایین (سربرگ در موبایل پنهان است). تعویضِ آیکن با یک پُپِ کوچک */
+@keyframes cartFill {
+  0% { transform: scale(.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+.cart-btn.has-items svg.ic { animation: cartFill .35s cubic-bezier(.2, 1.4, .4, 1); }
+.bottom-nav a.cart-tab i { position: relative; }
+.bottom-nav a.cart-tab.has-items i svg { animation: cartFill .35s cubic-bezier(.2, 1.4, .4, 1); }
+.bottom-nav a.cart-tab .tab-count {
+  position: absolute; top: -4px; inset-inline-end: -6px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  background: var(--accent); color: var(--accent-ink);
+  border: 1.5px solid var(--surface);
+  border-radius: 9px; font-size: .62rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
 .cart-toast {
   position: fixed; z-index: 120;
   inset-inline: 16px;

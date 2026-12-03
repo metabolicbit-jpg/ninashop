@@ -106,14 +106,60 @@
 
   /* ---------- دکمهٔ سبد در سربرگِ همهٔ صفحه‌ها ---------- */
   function paintBadge() {
-    var el = document.querySelector('.cart-btn .cart-count');
-    if (!el) return;
     var n = count();
-    el.textContent = R.fa(n);
-    el.style.display = n ? '' : 'none';
+    var el = document.querySelector('.cart-btn .cart-count');
+    if (el) {
+      el.textContent = R.fa(n);
+      el.style.display = n ? '' : 'none';
+    }
+    /* v40 — آیکنِ سبد: خالی = خطی، پر = توپُرِ هم‌تم؛ هم در سربرگ هم در تبِ
+       ناوبریِ پایین، تا از یک نگاه معلوم باشد سبد چیزی دارد یا نه */
+    paintCartIcon(document.querySelector('.cart-btn'), n);
+    paintCartIcon(document.querySelector('.bottom-nav a.cart-tab'), n);
+  }
+
+  function paintCartIcon(t, n) {
+    if (!t) return;
+    var want = n > 0 ? 'bag-full' : 'bag';
+    t.classList.toggle('has-items', n > 0);
+    var holder = t.querySelector('i[data-ic]');
+    if (holder) {
+      /* v40 — بدونِ رقابت با paintIcons: اگر آیکنِ درست هنوز در نگهدارنده نیست،
+         همین‌جا گذاشته می‌شود و icDone می‌گیرد تا paintIcons بعدی رویش
+         نسخهٔ خطیِ خالی را ننویسد */
+      if (holder.getAttribute('data-ic') !== want || !holder.firstElementChild) {
+        holder.setAttribute('data-ic', want);
+        holder.innerHTML = R.icon(want);
+        holder.dataset.icDone = '1';
+      }
+      /* تبِ ناوبریِ پایین شمارندهٔ خودش را دارد (سربرگ در موبایل پنهان است) */
+      var pill = holder.querySelector('.tab-count');
+      if (n > 0) {
+        if (!pill) {
+          pill = document.createElement('span');
+          pill.className = 'tab-count';
+          holder.appendChild(pill);
+        }
+        pill.textContent = R.fa(n);
+      } else if (pill) pill.remove();
+      return;
+    }
+    var svg = t.querySelector('svg.ic');
+    if (svg && svg.getAttribute('data-ic') !== want) {
+      var fresh = document.createElement('span');
+      fresh.innerHTML = R.icon(want);
+      var next = fresh.firstChild;
+      if (next) {
+        next.setAttribute('data-ic', want);
+        svg.parentNode.replaceChild(next, svg);
+      }
+    }
   }
 
   function injectHeaderBtn() {
+    /* v40 — فقط در صفحه‌هایی که دکمهٔ سبدِ سربرگ دارند (پرچمِ NINA_HEADER_CART)؛
+       در بقیهٔ صفحه‌ها سبد در تبِ وسطِ ناوبریِ پایین است و سربرگ نباید شلوغ شود */
+    if (window.NINA_HEADER_CART !== true) return;
     var box = document.querySelector('.header-actions');
     if (!box || box.querySelector('.cart-btn')) return;
     var a = document.createElement('a');
@@ -126,6 +172,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', injectHeaderBtn);
+  /* تبِ سبدِ ناوبریِ پایین هم باید در هر بارِ باز شدنِ صفحه رنگِ درست بگیرد،
+     حتی در صفحه‌هایی که دکمهٔ سبدِ سربرگ ندارند */
+  document.addEventListener('DOMContentLoaded', paintBadge);
   window.addEventListener('nina:cart', paintBadge);
   window.addEventListener('storage', function (e) { if (e.key === KEY) paintBadge(); });
 
