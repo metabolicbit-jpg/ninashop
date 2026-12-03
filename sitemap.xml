@@ -43,7 +43,7 @@
   <url>
     <loc>https://banooi.ir/product.html?id=jorab-narm</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://banooi.ir/product.html?id=roghe-makhmali</loc>
@@ -77,6 +77,11 @@
   </url>
   <url>
     <loc>https://banooi.ir/product.html?id=p1796291031965</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=p1796304761398</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
