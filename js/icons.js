@@ -271,7 +271,10 @@
      صفحه‌ای که ۶ فایلِ محتوا می‌خواهد قبلاً ۶ رفت‌وبرگشتِ جدا داشت. اولین
      فراخوانِ fetchJSON درخواستِ مشترک را می‌سازد و بقیه از همان جواب
      خوانده می‌شوند؛ کلیدی که منتشر نشده مستقیم به فایلِ ریپو می‌رود و
-     اگر خودِ درخواستِ مشترک شکست بخورد، مسیرِ قدیمیِ تک‌کلیدی امتحان می‌شود. */
+     اگر خودِ درخواستِ مشترک شکست بخورد، مسیرِ قدیمیِ تک‌کلیدی امتحان می‌شود.
+     v34: اگر همان فایل در کشِ مرورگر (سرویس‌ورکر) باشد، صفحه همان لحظه از
+     کش رندر می‌شود و جوابِ API فقط در پس‌زمینه کش را به‌روز می‌کند —
+     هیچ صفحه‌ای دیگر منتظرِ سرور نمی‌ماند تا بکشد. */
   var allContentP = null;
   function allContent() {
     if (!allContentP && window.NinaAPI && window.NinaAPI.contentAll) {
@@ -280,19 +283,54 @@
     }
     return allContentP || Promise.resolve(null);
   }
+  function apiData(key) {
+    return allContent().then(function (all) {
+      if (all && all.content) {
+        if (all.content[key]) return all.content[key].data;
+        return Promise.reject(new Error('منتشرنشده'));
+      }
+      /* درخواستِ مشترک شکست خورد: مسیرِ قدیمیِ تک‌کلیدی */
+      return withTimeout(window.NinaAPI.content(key), 5000).then(function (r) { return r.data; });
+    });
+  }
+  /* جوابِ تازهٔ API را در همان کشی می‌گذارد که فایلِ قبلی را نگه می‌دارد،
+     تا بازدیدِ بعدیِ صفحه فوری و تازه باشد */
+  function cachePut(url, data) {
+    if (!('caches' in window)) return Promise.resolve();
+    return caches.keys().then(function (ks) {
+      return Promise.all(ks.map(function (k) {
+        return caches.open(k).then(function (c) {
+          return c.match(url).then(function (hit) {
+            if (hit) return c.put(url, new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }));
+          });
+        });
+      }));
+    }).catch(function () {});
+  }
+  /* مسابقه: کش (فوری) در برابرِ API (تازه اما کند). هرکدام اول آمد برنده است؛
+     اگر کش برد، جوابِ API وقتی رسید بی‌صدا کش را تازه می‌کند */
+  function cachedOrApi(url, key) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function settle(r) { if (!done) { done = true; resolve(r); } }
+      if ('caches' in window) {
+        caches.match(url).then(function (h) {
+          if (h) return h.json().then(function (d) { settle({ cached: true, data: d }); }, function () {});
+        }).catch(function () {});
+      }
+      apiData(key).then(function (d) {
+        if (done) cachePut(url, d);
+        else settle({ cached: false, data: d });
+      }, function () { settle(null); });
+    });
+  }
   function fetchJSON(url) {
     var m = String(url).match(/data\/([a-z]+)\.json(?:\?.*)?$/);
     var p;
     if (m && window.NinaAPI && CONTENT_KEYS.indexOf(m[1]) > -1) {
-      p = allContent().then(function (all) {
-        if (all && all.content) {
-          /* جوابِ مشترک آمد: کلیدِ منتشرشده از همان‌جا؛ منتشرنشده مستقیم فایل */
-          return all.content[m[1]] ? all.content[m[1]].data : fetchJSONFile(url);
-        }
-        /* درخواستِ مشترک شکست خورد: مسیرِ قدیمیِ تک‌کلیدی */
-        return withTimeout(window.NinaAPI.content(m[1]), 5000)
-          .then(function (r) { return r.data; })
-          .catch(function () { return fetchJSONFile(url); });
+      p = cachedOrApi(url, m[1]).then(function (r) {
+        if (!r) return fetchJSONFile(url);   /* نه کش، نه API: فایلِ ریپو از شبکه */
+        return r.data;
       });
     } else {
       p = fetchJSONFile(url);

@@ -64,6 +64,28 @@ with sync_playwright() as p:
     n_products = page.evaluate("document.querySelectorAll('#products .card, #products a').length")
     check('محصولات از جوابِ مشترک رندر شد', n_products > 0, str(n_products))
     check('بدونِ خطایِ جاوااسکریپت', not errors, ' | '.join(errors[:3]))
+
+    # سناریوی ۲ (v34): بار دوم، API کاملاً قطع می‌شود؛ صفحه باید از کشِ
+    # مرورگر «همان لحظه» رندر شود، نه منتظرِ سرور بماند (شبیه‌سازیِ
+    # بدترین حالتِ همراه اول در بازدیدِ دوم)
+    import time as _t
+    page.unroute('**api.banooi.ir/**')
+    counts2 = {'all': 0}
+    def grab2(route, request):
+        if '/api/content/all' in request.url:
+            counts2['all'] += 1
+            route.abort()
+        elif '/api/content/' in request.url:
+            route.abort()
+        else:
+            route.continue_()
+    page.route('**api.banooi.ir/**', grab2)
+    t0 = _t.time()
+    page.reload()
+    page.wait_for_timeout(2500)
+    dt = _t.time() - t0
+    n2 = page.evaluate("document.querySelectorAll('#products .card, #products a').length")
+    check('با APIِ کاملاً قطع، صفحهٔ دوم از کش فوری رندر شد', n2 > 0 and dt < 3.5, str(n2) + ' در ' + str(round(dt, 1)) + 's')
     browser.close()
 
 print(('همه‌چیز سبز است' if not fail_n else str(fail_n) + ' شکست'))
