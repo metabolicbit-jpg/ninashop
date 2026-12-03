@@ -23,7 +23,7 @@
 <body>
 <div class="wrap">
   <h1>سنجشِ شبکه (برایِ گزارشِ کندی)</h1>
-  <p class="hint">این صفحه فقط برایِ پیدا کردنِ محلِ کندی است و به سایتِ اصلی کاری ندارد. دکمه را بزن؛ سه بار پشت‌سرهم به سرور درخواست می‌رود و زمانِ هر مرحله (یافتنِ آدرس، برقراریِ اتصال، دست‌دادنِ امن، انتظار برای جواب) را نشان می‌دهد. عددی که می‌بینی را برایِ دستیار بفرست.</p>
+  <p class="hint">این صفحه فقط برایِ پیدا کردنِ محلِ کندی است و به سایتِ اصلی کاری ندارد. دکمه را بزن؛ چند درخواستِ پشت‌سرهم (سه درخواستِ API، یک فایلِ استاتیک برایِ مقایسه، و زیردامنهٔ api) می‌رود و زمانِ هر مرحله (یافتنِ آدرس، برقراریِ اتصال، دست‌دادنِ امن، انتظار برای جواب) و نوعِ شکست را نشان می‌دهد. عددی که می‌بینی را برایِ دستیار بفرست.</p>
   <button id="go">شروعِ سنجش</button>
   <div id="out"></div>
 </div>
@@ -50,49 +50,91 @@
   }
 
   function runOnce(label, url, n) {
-    var full = url + '?t=' + Date.now() + '-' + n;
+    /* رکوردِ تایمینگ همیشه با آدرسِ مطلق ثبت می‌شود؛ getEntriesByName با
+       آدرسِ نسبی هیچ‌چیز پیدا نمی‌کند و جوابِ سالم به‌اشتباه «شکست» می‌شد */
+    var base = new URL(url, location.href).href;
+    var full = base + (base.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now() + '-' + n;
+    var start = Date.now();
     /* مهلتِ ۱۵ ثانیه: رویِ اینترنتِ اپراتورها درخواستِ بی‌مهلت تا بی‌نهایت
        معلق می‌ماند و صفحه برایِ همیشه رویِ «در حالِ سنجش» می‌ماند */
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
-    return fetch(full, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then(function () {
+    /* نکتهٔ مهم: fetch فقط با رسیدنِ هدرهاresolve می‌شود؛ تا بدنه خوانده نشود
+       رکوردِ Resource Timing کامل نمی‌شود. پس بدنه را می‌خوانیم و تا ۲ ثانیه
+       برایِ رکورد صبر می‌کنیم؛ وگرنه جوابِ سالم به‌اشتباه «شکست» ثبت می‌شد */
+    return fetch(full, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then(function (res) {
+      return res.text().then(function () { return res; });
+    }).then(function () {
       if (timer) clearTimeout(timer);
-      var entries = performance.getEntriesByName(full);
-      if (!entries.length) {
-        var all = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(url) === 0; });
-        entries = all;
-      }
-      var e = entries[entries.length - 1];
-      return { label: label, ph: e ? phases(e) : null };
-    }).catch(function () {
+      var elapsed = Date.now() - start;
+      return new Promise(function (resolve) {
+        var tries = 0;
+        (function look() {
+          var entries = performance.getEntriesByName(full);
+          if (!entries.length) {
+            var all = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(url) === 0; });
+            entries = all;
+          }
+          var e = entries[entries.length - 1];
+          if (!e && tries++ < 20) return setTimeout(look, 100);
+          var ph = e ? phases(e) : null;
+          /* درخواستِ بین‌دامنه‌ای بدونِ هدرِ مجازِ تایمینگ، فازهایش صفر می‌آید؛
+             زمانِ دیواریِ خودمان را به‌عنوانِ «کل» نشان می‌دهیم */
+          if (ph && !ph.total) ph.total = elapsed;
+          resolve({ label: label, ph: ph, ok: true, ms: elapsed });
+        })();
+      });
+    }).catch(function (err) {
       if (timer) clearTimeout(timer);
-      return { label: label, ph: null, failed: true };
+      var ms = Date.now() - start;
+      /* مهلتِ پرشده یعنی «کندیِ شدید»؛ ردِ فوری یعنی «اتصال رد/ریست شد» */
+      var kind = (err && err.name === 'AbortError') ? 'timeout' : 'reset';
+      return { label: label, ph: null, ok: false, kind: kind, ms: ms };
     });
   }
 
   function table(rows) {
     var head = '<tr><th>درخواست</th><th>DNS</th><th>اتصال</th><th>دست‌دادن</th><th>انتظارِ جواب</th><th>کل</th><th>پروتکل</th></tr>';
     var body = rows.map(function (r) {
-      if (!r.ph) return '<tr><td class="name">' + r.label + '</td><td colspan="6" class="bad">شکست — جوابی نرسید</td></tr>';
+      if (!r.ok) {
+        var why = r.kind === 'timeout'
+          ? 'شکست — مهلتِ ۱۵ ثانیه پر شد (کندیِ شدید)'
+          : 'شکستِ فوری پسِ از ' + fmt(r.ms) + ' (اتصال رد/ریست شد)';
+        return '<tr><td class="name">' + r.label + '</td><td colspan="6" class="bad">' + why + '</td></tr>';
+      }
       var p = r.ph;
       function c(v) { return '<td class="' + cls(v) + '">' + fmt(v) + '</td>'; }
-      return '<tr><td class="name">' + r.label + '</td>' + c(p.dns) + c(p.tcp) + c(p.tls) + c(p.wait) +
-        '<td class="' + cls(p.total) + '"><b>' + fmt(p.total) + '</b></td><td>' + p.proto + '</td></tr>';
+      return '<tr><td class="name">' + r.label + '</td>' +
+        c(p ? p.dns : null) + c(p ? p.tcp : null) + c(p ? p.tls : null) + c(p ? p.wait : null) +
+        '<td class="' + cls(p ? p.total : r.ms) + '"><b>' + fmt(p ? p.total : r.ms) + '</b></td>' +
+        '<td>' + (p ? p.proto : '—') + '</td></tr>';
     }).join('');
     return '<table>' + head + body + '</table>';
   }
 
   function verdict(rows) {
-    var ok = rows.filter(function (r) { return r.ph; });
+    var ok = rows.filter(function (r) { return r.ok; });
     if (!ok.length) return '<div class="note">هیچ درخواستی به سرور نرسید. این یعنی مسیرِ شبکه به کلودفلر در همین لحظه کاملاً بسته است (قطعیِ اپراتور یا فیلترینگِ لحظه‌ای)، نه کندیِ سایت.</div>';
     var first = ok[0], rest = ok.slice(1);
-    var avgRest = rest.reduce(function (a, r) { return a + r.ph.total; }, 0) / Math.max(rest.length, 1);
-    var setup = first.ph.dns + first.ph.tcp + first.ph.tls;
+    var avgRest = rest.reduce(function (a, r) { return a + (r.ph ? r.ph.total : r.ms); }, 0) / Math.max(rest.length, 1);
     var notes = [];
-    if (first.ph.total > 1500 && avgRest < 600) notes.push('«اولین» درخواست کند و بقیه سریع‌اند: گلوگاه، <b>برقراریِ اتصال</b> است (DNS/اتصال/دست‌دادنِ امن روی مسیرِ اپراتور)، نه خودِ سرور.');
-    if (avgRest > 1000) notes.push('حتی درخواست‌هایِ بعدی هم کندند: گلوگاه، <b>مسیرِ انتقالِ داده</b> (گیت‌ویِ بین‌المللِ اپراتور) است.');
-    if (setup > 800) notes.push('زمانِ برقراریِ اتصال (' + fmt(setup) + ') زیاد است: مسیرِ اپراتور تا لبهٔ کلودفلر افت دارد.');
-    if (first.ph.wait > 800) notes.push('انتظار برای جوابِ سرور (' + fmt(first.ph.wait) + ') زیاد است: مسیرِ رفت‌وبرگشتِ درخواست کند است.');
+    if (first.ph) {
+      var setup = first.ph.dns + first.ph.tcp + first.ph.tls;
+      if (first.ph.total > 1500 && avgRest < 600) notes.push('«اولین» درخواست کند و بقیه سریع‌اند: گلوگاه، <b>برقراریِ اتصال</b> است (DNS/اتصال/دست‌دادنِ امن روی مسیرِ اپراتور)، نه خودِ سرور.');
+      if (avgRest > 1000) notes.push('حتی درخواست‌هایِ بعدی هم کندند: گلوگاه، <b>مسیرِ انتقالِ داده</b> (گیت‌ویِ بین‌المللِ اپراتور) است.');
+      if (setup > 800) notes.push('زمانِ برقراریِ اتصال (' + fmt(setup) + ') زیاد است: مسیرِ اپراتور تا لبهٔ کلودفلر افت دارد.');
+      if (first.ph.wait > 800) notes.push('انتظار برای جوابِ سرور (' + fmt(first.ph.wait) + ') زیاد است: مسیرِ رفت‌وبرگشتِ درخواست کند است.');
+    }
+    /* مقایسهٔ مسیرها: استاتیک سالم ولی API بسته؟ زیردامنه سالم ولی هم‌مبدأ نه؟ */
+    var apiOk = ok.filter(function (r) { return r.tag === 'api'; }).length;
+    var apiAll = rows.filter(function (r) { return r.tag === 'api'; }).length;
+    var staticOk = ok.some(function (r) { return r.tag === 'static'; });
+    var subOk = ok.some(function (r) { return r.tag === 'sub'; });
+    var apiFailKinds = rows.filter(function (r) { return r.tag === 'api' && !r.ok; }).map(function (r) { return r.kind; });
+    if (staticOk && apiOk === 0) notes.push('فایلِ استاتیک رد شد ولی <b>همهٔ درخواست‌هایِ API بسته‌اند</b>: مشکلِ مسیرِ API از این اپراتور است، نه کلِ سایت و نه سرورِ استاتیک.');
+    if (apiOk > 0 && apiOk < apiAll) notes.push('بعضی درخواست‌هایِ API رد شدند و بعضی نه: مسیرِ API <b>ناپایدار</b> است (گلوگاهِ اپراتور).');
+    if (apiOk === 0 && apiFailKinds.indexOf('reset') !== -1) notes.push('شکستِ API «فوری» بوده (اتصال رد/ریست شده)، نه کندی: اتصالِ درخواست‌هایِ API در میانهٔ راه بسته می‌شود.');
+    if (subOk) notes.push('زیردامنهٔ api.banooi.ir هم جواب داد: مسیرِ جایگزینِ API باز است.');
     if (!notes.length) notes.push('همه‌چیز سریع است؛ مشکلِ کندی در همین لحظه دیده نشد.');
     return '<div class="note">' + notes.join('<br>') + '</div>';
   }
@@ -102,20 +144,26 @@
     btn.textContent = 'در حالِ سنجش…';
     out.innerHTML = '';
     var nav = performance.getEntriesByType('navigation')[0];
-    var navRow = nav ? [{ label: 'باز شدنِ همین صفحه', ph: {
+    var navRow = nav ? [{ label: 'باز شدنِ همین صفحه', ok: true, ph: {
       dns: nav.domainLookupEnd - nav.domainLookupStart,
       tcp: nav.connectEnd - nav.connectStart,
       tls: nav.connectEnd - nav.secureConnectionStart,
       wait: nav.responseStart - nav.requestStart,
       dl: nav.responseEnd - nav.responseStart,
       total: nav.duration, proto: nav.nextHopProtocol || '—' } }] : [];
-    var urls = ['/api/health', '/api/content/all', '/api/health'];
+    var urls = [
+      ['/api/health', 'درخواستِ ۱ — /api/health (اتصالِ تازه)', 'api'],
+      ['/api/content/all', 'درخواستِ ۲ — /api/content/all (اتصالِ استفاده‌شده)', 'api'],
+      ['/api/health', 'درخواستِ ۳ — /api/health (اتصالِ استفاده‌شده)', 'api'],
+      ['/manifest.webmanifest', 'فایلِ استاتیک — مقایسه', 'static'],
+      ['https://api.banooi.ir/api/health', 'زیردامنه — api.banooi.ir', 'sub']
+    ];
     var seq = Promise.resolve();
     var rows = navRow.slice();
-    urls.forEach(function (u, i) {
+    urls.forEach(function (it, i) {
       seq = seq.then(function () {
-        return runOnce(i === 0 ? 'درخواستِ ۱ (اتصالِ تازه)' : 'درخواستِ ' + (i + 1) + ' (اتصالِ استفاده‌شده)', u, i);
-      }).then(function (r) { rows.push(r); });
+        return runOnce(it[1], it[0], i);
+      }).then(function (r) { r.tag = it[2]; rows.push(r); });
     });
     seq.then(function () {
       out.innerHTML = table(rows) + verdict(rows);

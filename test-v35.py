@@ -36,19 +36,23 @@ try:
         page.evaluate("navigator.serviceWorker.ready")
         # صبر تا نصب تمام شود و CORE در کش بنشیند
         ok = page.evaluate("""(async function () {
+          var ks = (await caches.keys()).filter(function (k) { return k.indexOf('nina_') === 0; });
+          function newestCache() { return ks[ks.length - 1]; }
           for (var t = 0; t < 60; t++) {
-            var c = await caches.open('nina_v35');
+            var c = await caches.open(newestCache());
             var hit = await c.match('wishlist.html');
             if (hit) return true;
             await new Promise(function (r) { setTimeout(r, 250); });
           }
           return false;
         })()""")
-        check('سرویس‌ورکر نصب شد و wishlist.html در کشِ nina_v35 است', ok)
+        check('سرویس‌ورکر نصب شد و wishlist.html در کشِ سرویس‌ورکر است', ok)
 
         # ۱) جوابِ ذخیره‌شده باید تمیز باشد (بدونِ ریدایرکت)
         redir = page.evaluate("""(async function () {
-          var c = await caches.open('nina_v35');
+          var ks = (await caches.keys()).filter(function (k) { return k.indexOf('nina_') === 0; });
+          function newestCache() { return ks[ks.length - 1]; }
+          var c = await caches.open(newestCache());
           var hit = await c.match('wishlist.html');
           return hit ? { redirected: hit.redirected, status: hit.status } : null;
         })()""")
@@ -66,11 +70,15 @@ try:
 
         # ۳) fillGaps: account.html را عمداً از کش حذف می‌کنیم (شبیهِ نصبِ ناقص)
         page.evaluate("""(async function () {
-          var c = await caches.open('nina_v35');
+          var ks = (await caches.keys()).filter(function (k) { return k.indexOf('nina_') === 0; });
+          function newestCache() { return ks[ks.length - 1]; }
+          var c = await caches.open(newestCache());
           await c.delete('account.html');
         })()""")
         gone = page.evaluate("""(async function () {
-          var c = await caches.open('nina_v35');
+          var ks = (await caches.keys()).filter(function (k) { return k.indexOf('nina_') === 0; });
+          function newestCache() { return ks[ks.length - 1]; }
+          var c = await caches.open(newestCache());
           return !(await c.match('account.html'));
         })()""")
         check('account.html از کش حذف شد (شبیه‌سازیِ نصبِ ناقص)', gone)
@@ -78,8 +86,10 @@ try:
         # باز شدنِ صفحه → icons.js پیام FILL_GAPS می‌فرستد → ترمیمِ بی‌صدا
         page.reload()
         repaired = page.evaluate("""(async function () {
+          var ks = (await caches.keys()).filter(function (k) { return k.indexOf('nina_') === 0; });
+          var cname = ks[ks.length - 1];
           for (var t = 0; t < 40; t++) {
-            var c = await caches.open('nina_v35');
+            var c = await caches.open(cname);
             var hit = await c.match('account.html');
             if (hit && !hit.redirected) return true;
             await new Promise(function (r) { setTimeout(r, 250); });
