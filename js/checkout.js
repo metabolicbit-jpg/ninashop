@@ -60,7 +60,10 @@
         '<h3>' + R.icon('bag') + ' سبدِ تو</h3>' +
         '<div class="cart-lines">' + (rows || '<p class="hint">محصولی در سبد نیست.</p>') + '</div>' +
         '<div class="sum-row"><span>جمعِ کالاها</span><b>' + R.faPrice(itemsTotal) + ' تومان</b></div>' +
-        '<div class="sum-row"><span>هزینهٔ ارسال</span><b id="shipVal">' + shipTxt + '</b></div>' +
+        '<div class="sum-row" id="shipRow"><span>هزینهٔ ارسال</span><b id="shipVal">' + shipTxt + '</b></div>' +
+        /* v43 — جمعِ کل بعد از همهٔ ردیف‌ها: کالاها + هزینهٔ ارسال */
+        '<div class="sum-row sum-total"><span>مبلغِ قابلِ پرداخت</span><b id="grandVal">' +
+          R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان</b></div>' +
         '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).' + freeHint + '</p>' +
       '</div>' +
       '<div class="panel-card">' +
@@ -122,6 +125,17 @@
     }, 0);
     var ship = shipFor(selProv, selCity, itemsTotal);
     el.textContent = ship ? R.faPrice(ship) + ' تومان' : 'رایگان';
+    /* v43 — با انتخابِ استان/شهر: ردیفِ ارسال برجسته و جمعِ کل به‌روز می‌شود */
+    var row = document.getElementById('shipRow');
+    if (row) {
+      if (selProv) {
+        row.classList.add('ship-set');
+      } else {
+        row.classList.remove('ship-set');
+      }
+    }
+    var grand = document.getElementById('grandVal');
+    if (grand) grand.textContent = R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان';
   }
 
   function normFa(s) {

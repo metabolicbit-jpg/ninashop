@@ -1250,6 +1250,24 @@ html[data-theme='night'] .log-item.err { background: #3a2222; }
   padding: 8px 2px; font-size: .92rem; color: var(--muted);
 }
 .sum-row b { color: var(--text); }
+/* v43 — ردیفِ هزینهٔ ارسال وقتی استان/شهر انتخاب شد برجسته می‌شود و
+   ردیفِ جمعِ کل، بزرگ و هم‌تم، بعد از همهٔ ردیف‌ها می‌آید */
+.sum-row.ship-set {
+  color: var(--text);
+  animation: shipGlow .6s ease;
+}
+@keyframes shipGlow {
+  0% { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+  100% { background: transparent; }
+}
+.sum-total {
+  margin-top: 6px; padding-top: 12px;
+  border-top: 1px dashed var(--border);
+  font-size: 1rem; color: var(--text); font-weight: 700;
+}
+.sum-total b {
+  color: var(--primary); font-size: 1.15rem;
+}
 .btn-block { width: 100%; justify-content: center; }
 .empty-cart { text-align: center; padding: 34px 20px; }
 .empty-cart .btn { margin-top: 12px; }
