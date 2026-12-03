@@ -218,10 +218,13 @@
       "#eef6ee"
     ],
     "icon": "shirt",
-    "status": "soon",
-    "featured": false,
+    "status": "active",
+    "featured": 1,
     "image": "",
-    "art": "sock"
+    "art": "sock",
+    "stock": 2,
+    "bare": 0,
+    "images": []
   },
   {
     "id": "roghe-makhmali",
@@ -416,5 +419,34 @@
     "stock": "",
     "bare": 1,
     "imgVer": 1796291159760
+  },
+  {
+    "id": "p1796304761398",
+    "cover": [
+      "#f8c8d8",
+      "#fde8ef"
+    ],
+    "icon": "heart",
+    "status": "active",
+    "featured": 1,
+    "oldPrice": 0,
+    "colors": [],
+    "image": "assets/products/p1796304761398-1-1796305729774.jpg",
+    "name": "ریمل ضدآب لیدی ویولت",
+    "category": "",
+    "badge": "",
+    "price": 240000,
+    "desc": "🌸 ریمل ضدآب لیدی ویولت | Lady Violet\n\nبانو، زیبایی چشم‌هایت را با جلوه‌ای جذاب‌تر کامل کن! ✨\n\nریمل لیدی ویولت با طراحی شیک و رنگ‌بندی متنوع، انتخابی زیبا برای تکمیل آرایش چشم شماست.\n\n💗 ویژگی‌های محصول:\n\n- ضدآب (Waterproof)\n- مناسب آرایش روزانه و مجلسی\n- بسته‌بندی شیک و جمع‌وجور\n- عرضه در سه رنگ‌بندی جذاب\n\nزیبایی در جزئیات است؛ انتخابی ظریف برای چشمانی جذاب‌تر.\n\nبانویی؛ انتخابی به زیبایی سلیقه شما 🤍",
+    "fabric": "",
+    "art": "",
+    "sizes": [],
+    "stock": "",
+    "bare": 1,
+    "images": [
+      "assets/products/p1796304761398-1-1796305729774.jpg",
+      "assets/products/p1796304761398-2-1796305729774.jpg"
+    ],
+    "bg": "rgb(254,254,255)",
+    "imgVer": 1796305729774
   }
 ]
