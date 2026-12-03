@@ -93,10 +93,25 @@
     var page = document.getElementById('productPage');
     var hasArt = p.art && R.ART && R.ART[p.art];
     var bare = !!p.bare;
-    var cover = p.image
-      ? '<div class="cover with-img' + (bare ? ' bare' : '') + '" style="' + (bare ? '' : coverStyle(p)) + '"><img src="' + R.esc(R.imgSrc(p)) + '" alt="' + R.esc(p.name) + '" decoding="async"></div>'
+    /* گالری: همهٔ عکس‌هایِ محصول؛ اولی، عکسِ اصلیِ صفحهٔ هوم است.
+       محصولاتِ قدیمی که فقط image دارند، یک‌عکسی شمرده می‌شوند */
+    var imgs = (p.images && p.images.length ? p.images : (p.image ? [p.image] : [])).slice();
+    function galSrc(src) { return src + (p.imgVer ? '?v=' + p.imgVer : ''); }
+    var cover = imgs.length
+      ? (bare
+        ? '<div class="cover with-img bare" id="mainCover">' +
+            '<img class="bare-bg" src="' + R.esc(galSrc(imgs[0])) + '" alt="" aria-hidden="true" decoding="async">' +
+            '<img class="bare-fg" src="' + R.esc(galSrc(imgs[0])) + '" alt="' + R.esc(p.name) + '" decoding="async"></div>'
+        : '<div class="cover with-img" id="mainCover" style="' + coverStyle(p) + '"><img src="' + R.esc(galSrc(imgs[0])) + '" alt="' + R.esc(p.name) + '" decoding="async"></div>')
       : '<div class="cover' + (hasArt ? ' with-art' : '') + '" style="' + coverStyle(p) + '">' +
         (hasArt ? R.art(p.art) : (p.art === 'none' ? '' : R.icon(p.icon || 'heart'))) + '</div>';
+    /* نوارِ بندانگشتی: فقط وقتی بیش از یک عکس هست */
+    var galHTML = imgs.length > 1
+      ? '<div class="gal-thumbs">' + imgs.map(function (src, i) {
+          return '<button type="button" class="gal-thumb' + (i === 0 ? ' on' : '') + '" data-gal="' + i + '" aria-label="عکسِ ' + R.fa(i + 1) + '">' +
+            '<img src="' + R.esc(galSrc(src)) + '" alt="" loading="lazy" decoding="async"></button>';
+        }).join('') + '</div>'
+      : '';
     var soon = p.status === 'soon';
     var stockN = Number(p.stock);
     var stockHTML = (!soon && stockN > 0 && stockN <= 5)
@@ -112,7 +127,7 @@
           '<span class="order-note">' + R.icon('shield') + ' بسته‌بندیِ محرمانه — ' + R.esc(site.shipping || 'ارسال به سراسر ایران') + '</span>' +
         '</div>';
     page.innerHTML =
-      '<div class="product-cover">' + cover + '</div>' +
+      '<div class="product-cover">' + cover + galHTML + '</div>' +
       '<div class="product-info">' +
         '<span class="cat">' + R.esc(p.category || '') + '</span>' +
         '<div class="title-row"><h1>' + R.esc(p.name) + '</h1>' +
@@ -157,6 +172,22 @@
     });
     updateOrder();
 
+    /* گالری: لمسِ بندانگشتی، عکسِ کاورِ اصلی را عوض می‌کند (هم پس‌زمینهٔ تاری هم عکسِ کامل) */
+    var mainCover = document.getElementById('mainCover');
+    if (mainCover && imgs.length > 1) {
+      page.querySelectorAll('.gal-thumb').forEach(function (b) {
+        b.addEventListener('click', function () {
+          page.querySelectorAll('.gal-thumb').forEach(function (x) { x.classList.remove('on'); });
+          b.classList.add('on');
+          var src = galSrc(imgs[Number(b.getAttribute('data-gal'))] || imgs[0]);
+          var fg = mainCover.querySelector('img.bare-fg') || mainCover.querySelector('img');
+          var bg = mainCover.querySelector('img.bare-bg');
+          if (fg) fg.src = src;
+          if (bg) bg.src = src;
+        });
+      });
+    }
+
     /* افزودن به سبد: با سایز و رنگِ انتخابی؛ اگر سایز لازم است و انتخاب نشده، یادآوری می‌شود */
     var addBtn = document.getElementById('addCart');
     if (addBtn) {
@@ -168,7 +199,7 @@
           setTimeout(function () { addBtn.innerHTML = R.icon('bag') + ' افزودن به سبدِ خرید'; R.paintIcons(); }, 1800);
           return;
         }
-        R.Cart.add(p.id, 1, sel.size, sel.color);
+        R.Cart.add(p.id, 1, sel.size, sel.color, p.name);
         addBtn.innerHTML = R.icon('check') + ' به سبد رفت ✓';
         addBtn.classList.add('added');
         setTimeout(function () {
@@ -194,7 +225,9 @@
         return '<article class="card">' +
           '<a href="product.html?id=' + encodeURIComponent(x.id) + '" aria-label="' + R.esc(x.name) + '">' +
             (x.image
-              ? '<div class="cover with-img' + (x.bare ? ' bare' : '') + '" style="' + (x.bare ? '' : coverStyle(x)) + '"><img src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>'
+              ? (x.bare
+                ? '<div class="cover with-img bare"><img class="bare-bg" src="' + R.esc(R.imgSrc(x)) + '" alt="" aria-hidden="true" loading="lazy" decoding="async"><img class="bare-fg" src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>'
+                : '<div class="cover with-img" style="' + coverStyle(x) + '"><img src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>')
               : '<div class="cover' + ((x.art && R.ART && R.ART[x.art]) ? ' with-art' : '') + '" style="' + coverStyle(x) + '">' +
                 ((x.art && R.ART && R.ART[x.art]) ? R.art(x.art) : (x.art === 'none' ? '' : R.icon(x.icon || 'heart'))) + '</div>') +
           '</a>' +

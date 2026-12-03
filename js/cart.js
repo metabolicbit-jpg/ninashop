@@ -34,7 +34,7 @@
     return load().reduce(function (s, it) { return s + (Number(it.qty) || 0); }, 0);
   }
 
-  function add(id, qty, size, color) {
+  function add(id, qty, size, color, name) {
     qty = Math.max(1, Number(qty) || 1);
     var list = load();
     var k = lineKey(id, size, color);
@@ -42,6 +42,41 @@
     if (line) line.qty = (Number(line.qty) || 0) + qty;
     else list.push({ id: id, qty: qty, size: size || '', color: color || '' });
     save(list);
+    addedFx(name);
+  }
+
+  /* ---------- جلوهٔ «به سبد اضافه شد» ----------
+     دکمهٔ سبد (سربرگ یا تبِ وسطِ ناوبریِ پایین) یک جهشِ کوچک می‌کند و
+     توستیِ هم‌تمِ سایت پایینِ صفحه می‌آید: «نامِ محصول به سبد اضافه شد» */
+  function bumpCartBtn() {
+    var el = document.querySelector('.cart-btn') || document.querySelector('.bottom-nav a.cart-tab');
+    if (!el) return;
+    el.classList.remove('bump');
+    void el.offsetWidth;   /* شروعِ دوبارهٔ انیمیشن حتی اگر تازه انجام شده باشد */
+    el.classList.add('bump');
+    setTimeout(function () { el.classList.remove('bump'); }, 700);
+  }
+
+  function showToast(name) {
+    var t = document.getElementById('ninaCartToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'ninaCartToast';
+      t.className = 'cart-toast';
+      t.setAttribute('role', 'status');
+      t.innerHTML = '<span class="ct-ic">' + R.icon('bag') + '</span><span class="ct-txt"></span>';
+      document.body.appendChild(t);
+    }
+    t.querySelector('.ct-txt').innerHTML =
+      '<b>' + (name ? R.esc(name) : 'محصول') + '</b> به سبدِ خرید اضافه شد';
+    t.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  }
+
+  function addedFx(name) {
+    bumpCartBtn();
+    showToast(name);
   }
 
   function setQty(id, size, color, qty) {

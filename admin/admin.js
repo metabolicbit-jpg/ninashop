@@ -21,6 +21,10 @@
   var editing = null, editingT = null, editingP = null, editingQ = null, editingC = null;
   var pendingImage = null;  /* {base64, name} عکسِ محصولِ در حالِ ویرایش */
   var imageRemoved = false;
+  /* گالریِ محصول: [{b64, path, ver}] — b64 برایِ عکسِ تازه، path برایِ منتشرشده.
+     ترتیبِ فهرست = ترتیبِ نمایش؛ اولی، عکسِ اصلیِ صفحهٔ هوم است */
+  var gallery = [];
+  var galleryDirty = false;
   var decodedOrder = null;  /* سفارشِ خوانده‌شده از کدِ مشتری، در انتظارِ ثبت */
   var accExpenses = [];     /* هزینه‌هایِ فروشگاه (فقط در D1، نه ریپو) */
   var accPaid = [];         /* آخرین فروشِ تأییدشده‌ای که از سرور آمد (برایِ CSV) */
@@ -282,16 +286,51 @@
     });
   }
 
-  function setImagePreview(b64) {
-    var img = document.getElementById('f-imgPreview');
-    var ph = document.getElementById('imgPlaceholder');
+  /* ---------- گالریِ عکس‌هایِ محصول ----------
+     چند عکس همزمان: انتخابِ چندتایی، فشرده‌سازیِ هرکدام در مرورگر،
+     انتخابِ عکسِ اصلی (اولی) با ★ و حذفِ تک‌تک با × */
+  function galItemSrc(g) {
+    if (g.b64) return 'data:image/jpeg;base64,' + g.b64;
+    return g.path + (g.ver ? '?v=' + g.ver : '');
+  }
+
+  function renderGallery() {
+    var strip = document.getElementById('galStrip');
+    if (!strip) return;
     var rm = document.getElementById('removeImg');
-    if (b64) {
-      img.src = 'data:image/jpeg;base64,' + b64;
-      img.style.display = ''; ph.style.display = 'none'; rm.style.display = '';
-    } else {
-      img.style.display = 'none'; ph.style.display = ''; rm.style.display = 'none';
-    }
+    if (rm) rm.style.display = gallery.length ? '' : 'none';
+    strip.innerHTML = gallery.map(function (g, i) {
+      return '<div class="gal-item' + (i === 0 ? ' main' : '') + '">' +
+        '<img src="' + galItemSrc(g) + '" alt="">' +
+        (i === 0 ? '<span class="gal-main-badge">اصلی — هوم</span>' : '') +
+        '<span class="gal-acts">' +
+          (i === 0 ? '' : '<button type="button" class="mini-btn" data-gmain="' + i + '" aria-label="عکسِ اصلی کن">★</button>') +
+          '<button type="button" class="mini-btn danger" data-gdel="' + i + '" aria-label="حذفِ عکس">✕</button>' +
+        '</span>' +
+      '</div>';
+    }).join('') + (gallery.length ? '' : '');
+  }
+
+  function bindGalleryActs() {
+    var strip = document.getElementById('galStrip');
+    if (!strip) return;
+    strip.addEventListener('click', function (e) {
+      var m = e.target.closest('[data-gmain]');
+      if (m) {
+        var i = Number(m.getAttribute('data-gmain'));
+        var it = gallery.splice(i, 1)[0];
+        gallery.unshift(it);   /* اصلی = اولِ فهرست */
+        galleryDirty = true;
+        renderGallery();
+        return;
+      }
+      var d = e.target.closest('[data-gdel]');
+      if (d) {
+        gallery.splice(Number(d.getAttribute('data-gdel')), 1);
+        galleryDirty = true;
+        renderGallery();
+      }
+    });
   }
 
   /* ---------- ردیف‌هایِ رنگ ---------- */
@@ -404,6 +443,20 @@
       : JSON.parse(JSON.stringify(data.products[idx]));
     editing = { idx: idx, p: p };
     pendingImage = null; imageRemoved = false;
+    /* گالری: عکس‌هایِ منتشرشده با مسیر؛ عکس‌هایِ درونِ داده (base64) هم با
+       انتشارِ بعدی خودکار به فایلِ جدا تبدیل و آپلود می‌شوند */
+    gallery = ((p.images && p.images.length) ? p.images.slice() : (p.image ? [p.image] : []))
+      .filter(Boolean)
+      .map(function (x) {
+        x = String(x);
+        if (x.indexOf('data:') === 0) {
+          var b = x.split(',')[1] || '';
+          return b ? { b64: b } : null;
+        }
+        return { path: x, ver: p.imgVer || '' };
+      })
+      .filter(Boolean);
+    galleryDirty = false;
     document.getElementById('editorTitle').textContent = idx === null ? 'محصولِ جدید' : 'ویرایشِ «' + p.name + '»';
     set('f-name', p.name); set('f-category', p.category); set('f-badge', p.badge);
     set('f-price', p.price ? R.faG(p.price) : ''); set('f-oldPrice', p.oldPrice ? R.faG(p.oldPrice) : '۰');
@@ -423,15 +476,8 @@
       if (typeof c === 'string') c = { name: c, hex: '' };
       addColorRow(c.name, c.hex);
     });
-    /* عکسِ فعلی */
-    setImagePreview(null);
-    if (p.image && !p.image.startsWith('data:')) {
-      /* عکسِ منتشرشده: پیش‌نمایش از مسیرِ سایت */
-      var img = document.getElementById('f-imgPreview');
-      img.src = R.imgSrc(p);
-      img.style.display = ''; document.getElementById('imgPlaceholder').style.display = 'none';
-      document.getElementById('removeImg').style.display = '';
-    }
+    /* عکس‌هایِ فعلی: گالری */
+    renderGallery();
     document.getElementById('productEditor').style.display = '';
     document.getElementById('productEditor').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -458,14 +504,20 @@
     p.stock = Number(R.normDigits(get('f-stock')).replace(/[^\d]/g, '')) || '';
     var fBare = document.getElementById('f-bare');
     p.bare = (fBare && fBare.checked) ? 1 : 0;
-    /* عکس */
-    if (imageRemoved) { p.image = ''; }
-    if (pendingImage) {
-      var imgPath = 'assets/products/' + p.id + '.jpg';
-      pendingUploads.push({ path: imgPath, base64: pendingImage });
-      p.image = imgPath;
-      p.imgVer = Date.now();   /* کشِ عکسِ قدیمی در سایت دور زده می‌شود */
-    }
+    /* عکس‌ها: گالری — اولی، عکسِ اصلیِ صفحهٔ هوم است */
+    if (imageRemoved) { gallery = []; }
+    var galPaths = [];
+    var stamp = Date.now();
+    gallery.forEach(function (g, i) {
+      if (g.path) { galPaths.push(g.path); return; }
+      /* عکسِ تازه: مسیرِ یکتا تا فایلِ قبلی بازنویسی نشود */
+      var imgPath = 'assets/products/' + p.id + '-' + (i + 1) + '-' + stamp + '.jpg';
+      pendingUploads.push({ path: imgPath, base64: g.b64 });
+      galPaths.push(imgPath);
+    });
+    p.images = galPaths;
+    p.image = galPaths[0] || '';
+    if (galleryDirty || imageRemoved) p.imgVer = stamp;   /* کشِ عکسِ قدیمی در سایت دور زده می‌شود */
     if (editing.idx === null) data.products.push(p);
     else data.products[editing.idx] = p;
     saveLocal(); markDirty('products');
@@ -1869,19 +1921,33 @@
     }
     bindColorPair('f-cover1c', 'f-cover1');
     bindColorPair('f-cover2c', 'f-cover2');
-    /* عکس */
+    /* عکس‌ها: انتخابِ چندتایی — هر عکس در مرورگر کوچک و فشرده می‌شود
+       (حداکثر ۱۴۰۰ پیکسل، JPEG با کیفیتِ ۰٫۷۸: حجمِ به‌شدت کمتر بدونِ
+       افتِ محسوسِ کیفیت — کمکِ بزرگ به لودِ سایت رویِ اینترنتِ اپراتور) */
     on('f-image', 'change', function (e) {
-      var f = e.target.files[0];
-      if (!f) return;
-      if (!/^image\//.test(f.type)) { msg('pubMsg', 'فقط فایلِ عکس.', false); return; }
-      compressImage(f, 1200, 0.82).then(function (b64) {
-        pendingImage = b64; imageRemoved = false;
-        setImagePreview(b64);
+      var files = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = '';   /* انتخابِ دوبارهٔ همان فایل هم کار کند */
+      if (!files.length) return;
+      var bad = files.filter(function (f) { return !/^image\//.test(f.type); });
+      if (bad.length) { msg('pubMsg', 'فقط فایلِ عکس.', false); return; }
+      msg('pubMsg', 'در حالِ فشرده‌سازیِ ' + R.fa(files.length) + ' عکس…', true);
+      files.reduce(function (chain, f) {
+        return chain.then(function () {
+          return compressImage(f, 1400, 0.78).then(function (b64) {
+            gallery.push({ b64: b64 });
+            galleryDirty = true;
+            renderGallery();
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        msg('pubMsg', R.fa(files.length) + ' عکس اضافه شد. اولی، عکسِ اصلیِ هوم است.', true);
       }).catch(function (err) { msg('pubMsg', err.message, false); });
     });
     on('removeImg', 'click', function () {
-      pendingImage = null; imageRemoved = true; setImagePreview(null);
+      gallery = []; galleryDirty = true; imageRemoved = true;
+      renderGallery();
     });
+    bindGalleryActs();
     /* رنگ‌ها */
     on('addColor', 'click', function () { addColorRow('', '#f8c8d8'); });
     on('cancelEdit', 'click', function () {

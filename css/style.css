@@ -296,13 +296,26 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
 .fstack-item .card .card-body { flex: 1; display: flex; flex-direction: column; }
 .fstack-item .card .card-foot { margin-top: auto; }
 
-/* عکسِ خالص: تمامِ قابِ کاور، لبه‌به‌لبه — همان اندازهٔ قابی که نقاشیِ خطی دارد */
+/* عکسِ خالص: تمامِ قاب، بدونِ برش. ریشهٔ باگِ «زومِ عکس در هوم» این بود که
+   object-fit:cover عکس را برایِ پرکردنِ قابِ ۲۳۰ پیکسلی می‌بُرید و لبه‌ها
+   بیرون از کادر می‌افتاد. حالا عکسِ اصلی با contain کامل و سرِ پیکسلِ خودش
+   دیده می‌شود و جایِ خالیِ قاب با تاریِ خودِ همان عکس پر می‌شود (پس‌زمینهٔ
+   نرمِ هم‌رنگِ عکس) — نه برش، نه زوم */
 .cover.bare { padding: 0; }
 .cover.bare::after { display: none; }
-.cover.with-img.bare img {
+.cover.with-img.bare img.bare-bg {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
   object-fit: cover;
+  filter: blur(18px) saturate(1.15);
+  opacity: .45;
+  transform: scale(1.25);
+  border-radius: 0; box-shadow: none;
+}
+.cover.with-img.bare img.bare-fg {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: contain;
   border-radius: 0; box-shadow: none;
 }
 
@@ -410,6 +423,8 @@ html[data-theme='night'] .cover::after {
   position: relative; z-index: 1;
 }
 .card:hover .cover.with-img img { transform: scale(1.03); }
+/* پس‌زمینهٔ تاریِ عکسِ خالص نباید با هاور کوچک شود (لبه‌هایِ سخت دیده می‌شد) */
+.card:hover .cover.with-img.bare img.bare-bg { transform: scale(1.25); }
 
 /* گرافیکِ پارچه‌ای رویِ کاور */
 .cover .art {
@@ -553,6 +568,26 @@ html[data-theme='night'] .cover::after {
   position: sticky; top: calc(var(--header-h) + 16px);
 }
 .product-cover .cover { height: 380px; border-radius: inherit; }
+/* گالریِ عکس‌هایِ محصول: نوارِ بندانگشتیِ زیرِ کاورِ اصلی — با لمس، کشیدنی */
+.gal-thumbs {
+  display: flex; gap: 8px;
+  padding: 10px 12px 14px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.gal-thumbs::-webkit-scrollbar { display: none; }
+.gal-thumb {
+  flex: 0 0 auto;
+  width: 56px; height: 56px;
+  padding: 0; border: 2px solid var(--border);
+  border-radius: 12px; overflow: hidden;
+  background: var(--surface2); cursor: pointer;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.gal-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gal-thumb.on { border-color: var(--accent); }
+.gal-thumb:active { transform: scale(.94); }
 .product-info h1 { font-size: 1.6rem; font-weight: 800; margin: 6px 0 10px; line-height: 1.6; }
 .product-info .cat { color: var(--accent); font-weight: 700; font-size: .9rem; }
 .product-price-row { display: flex; align-items: baseline; gap: 10px; margin: 14px 0; }
@@ -1064,6 +1099,45 @@ html[data-theme='night'] .log-item.err { background: #3a2222; }
   display: flex; align-items: center; justify-content: center;
 }
 
+/* ---------- جلوهٔ «به سبد اضافه شد» ----------
+   دکمهٔ سبد یک جهشِ کوچک می‌کند و توستیِ هم‌تم پایینِ صفحه می‌آید؛
+   در موبایل بالای ناوبریِ پایین، در دسکتاپ گوشهٔ پایین */
+@keyframes cartBump {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.28) rotate(-6deg); }
+  60% { transform: scale(.94) rotate(3deg); }
+  100% { transform: scale(1); }
+}
+.cart-btn.bump { animation: cartBump .55s cubic-bezier(.22, .9, .3, 1); }
+.bottom-nav a.cart-tab.bump i { animation: cartBump .55s cubic-bezier(.22, .9, .3, 1); }
+.cart-toast {
+  position: fixed; z-index: 120;
+  inset-inline: 16px;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: 0 12px 34px rgba(120, 60, 90, .22);
+  transform: translateY(16px); opacity: 0;
+  pointer-events: none;
+  transition: transform .3s cubic-bezier(.22, .9, .3, 1), opacity .3s ease;
+}
+.cart-toast.show { transform: none; opacity: 1; }
+.cart-toast .ct-ic {
+  width: 34px; height: 34px; flex: 0 0 auto;
+  display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink);
+  border-radius: 50%;
+}
+.cart-toast .ct-ic svg { width: 17px; height: 17px; }
+.cart-toast .ct-txt { font-size: .88rem; color: var(--text); line-height: 1.7; }
+.cart-toast .ct-txt b { color: var(--accent); }
+@media (min-width: 768px) {
+  .cart-toast { bottom: 24px; inset-inline: auto; inset-inline-start: 24px; min-width: 280px; }
+}
+
 /* ---------- سبدِ خرید (checkout) ---------- */
 .cart-lines { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .cart-line {
@@ -1513,6 +1587,8 @@ input:disabled { opacity: .55; }
 .mini-card .cover { height: 118px; border-radius: 0; }
 .mini-card .cover.with-img { padding: 0; }
 .mini-card .cover.with-img img { width: 100%; height: 100%; object-fit: cover; }
+/* عکسِ خالص حتی در کارتِ کوچک هم بدونِ برش */
+.mini-card .cover.with-img.bare img.bare-fg { object-fit: contain; }
 .mini-name {
   display: block; padding: 8px 11px 2px;
   font-size: .78rem; font-weight: 700; line-height: 1.6;

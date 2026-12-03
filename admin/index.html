@@ -99,6 +99,24 @@
       background: var(--surface); border: 1px dashed var(--line); border-radius: 12px;
       padding: 9px 14px; font-size: .8rem; font-weight: 700; color: var(--accent); cursor: pointer; overflow: hidden;
     }
+    /* گالریِ عکس‌هایِ محصول در ویرایشگر: بندانگشتی‌ها + عکسِ اصلی + حذف */
+    .gal-strip { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .gal-strip:empty { display: none; }
+    .gal-item {
+      position: relative; width: 84px; height: 84px;
+      border-radius: 12px; overflow: hidden;
+      border: 2px solid var(--line); background: var(--surface);
+    }
+    .gal-item.main { border-color: var(--accent); }
+    .gal-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gal-main-badge {
+      position: absolute; bottom: 0; inset-inline: 0;
+      background: var(--accent); color: var(--accent-ink);
+      font-size: .62rem; font-weight: 700; text-align: center; padding: 2px 0;
+    }
+    .gal-acts { position: absolute; top: 3px; inset-inline-end: 3px; display: flex; gap: 3px; }
+    .gal-acts .mini-btn { width: 24px; height: 24px; min-width: 24px; padding: 0; font-size: .8rem; line-height: 1; }
+    .gal-acts .mini-btn.danger { background: rgba(0,0,0,.55); color: #fff; border: 0; }
   </style>
 </head>
 <body class="admin-body">
@@ -177,14 +195,14 @@
           </div>
           <div class="field"><label>توضیح</label><textarea id="f-desc"></textarea></div>
           <div class="field">
-            <label>عکسِ محصول (اختیاری — اگر نگذاری، کاورِ گرادیانی می‌ماند)</label>
+            <label>عکس‌هایِ محصول (اختیاری — عکسِ اول، عکسِ اصلیِ صفحهٔ هوم است)</label>
+            <div id="galStrip" class="gal-strip"></div>
             <div class="img-pick" id="imgPick">
-              <img id="f-imgPreview" alt="" style="display:none">
-              <span id="imgPlaceholder" class="hint"><i data-ic="upload"></i> انتخابِ عکس از گوشی</span>
-              <input type="file" id="f-image" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer">
+              <span id="imgPlaceholder" class="hint"><i data-ic="upload"></i> انتخابِ عکس از گوشی — می‌توانی چند عکس را با هم انتخاب کنی</span>
+              <input type="file" id="f-image" accept="image/*" multiple style="position:absolute;inset:0;opacity:0;cursor:pointer">
             </div>
-            <button class="mini-btn danger" id="removeImg" style="display:none;margin-top:8px" type="button">حذفِ عکس</button>
-            <p class="hint">عکس خودکار کوچک و فشرده می‌شود و با «انتشار» در ریپو آپلود می‌شود.</p>
+            <button class="mini-btn danger" id="removeImg" style="display:none;margin-top:8px" type="button">حذفِ همهٔ عکس‌ها</button>
+            <p class="hint">عکس‌ها خودکار کوچک و فشرده می‌شوند (حداکثر ۱۴۰۰ پیکسل، بدونِ افتِ محسوسِ کیفیت) و با «انتشار» در ریپو آپلود می‌شوند. با دکمهٔ ★ هر عکس را عکسِ اصلی کن؛ با × حذفش کن.</p>
             <label class="bare-check"><input type="checkbox" id="f-bare"> عکسِ خالص — بدونِ قاب و رنگِ کاور</label>
           </div>
           <div class="field-row">

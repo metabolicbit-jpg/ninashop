@@ -23,9 +23,18 @@
     return (p.sizes || []).slice().sort(function (a, b) { return sizeKey(a) - sizeKey(b); });
   }
 
+  /* عکسِ خالص: دو لایه — پس‌زمینهٔ تاریِ خودِ عکس + عکسِ کاملِ بدونِ برش.
+     قبلاً object-fit:cover عکس را می‌بُرید و در هوم زوم‌شده دیده می‌شد */
+  function bareImgs(p) {
+    var src = R.esc(R.imgSrc(p));
+    return '<img class="bare-bg" src="' + src + '" alt="" aria-hidden="true" loading="lazy" decoding="async">' +
+      '<img class="bare-fg" src="' + src + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async">';
+  }
+
   function coverInner(p, big) {
     if (p.image) {
-      return '<div class="cover with-img' + (p.bare ? ' bare' : '') + '" style="' + (p.bare ? '' : coverStyle(p)) + '">' +
+      if (p.bare) return '<div class="cover with-img bare">' + bareImgs(p) + '</div>';
+      return '<div class="cover with-img" style="' + coverStyle(p) + '">' +
         '<img src="' + R.esc(R.imgSrc(p)) + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async">' +
         '</div>';
     }
