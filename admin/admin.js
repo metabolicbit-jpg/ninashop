@@ -266,6 +266,32 @@
     });
   }
 
+  /* رنگِ حاشیهٔ عکس: میانگینِ رنگِ پیکسل‌هایِ دورِ عکس (نمونهٔ کوچکِ ۲۴ پیکسلی).
+     در سایت، قابِ عکسِ خالص با همین رنگ پشتِ عکس پر می‌شود تا لبه‌هایِ قاب
+     همرنگِ زمینهٔ خودِ عکس و یکدست باشد (قبلاً لایهٔ تاری، رویِ عکس‌هایِ
+     پس‌زمینه‌سفید لبهٔ سفیدِ ناهموار می‌ساخت) */
+  function edgeColorOfCanvas(img) {
+    try {
+      var w = 24, h = Math.max(1, Math.round(24 * img.height / img.width) || 1);
+      var cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      var cx = cv.getContext('2d');
+      cx.drawImage(img, 0, 0, w, h);
+      var d = cx.getImageData(0, 0, w, h).data;
+      var r = 0, g = 0, b = 0, n = 0;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          if (x !== 0 && x !== w - 1 && y !== 0 && y !== h - 1) continue;
+          var i = (y * w + x) * 4;
+          if (d[i + 3] < 128) continue;   /* پیکسلِ شفاف: بی‌اثر */
+          r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+        }
+      }
+      if (!n) return '';
+      return 'rgb(' + Math.round(r / n) + ',' + Math.round(g / n) + ',' + Math.round(b / n) + ')';
+    } catch (err) { return ''; }
+  }
+
   function compressImage(file, maxSide, quality) {
     return new Promise(function (resolve, reject) {
       var fr = new FileReader();
@@ -277,7 +303,7 @@
           var cv = document.createElement('canvas');
           cv.width = w; cv.height = h;
           cv.getContext('2d').drawImage(img, 0, 0, w, h);
-          resolve(cv.toDataURL('image/jpeg', quality).split(',')[1]);
+          resolve({ b64: cv.toDataURL('image/jpeg', quality).split(',')[1], bg: edgeColorOfCanvas(img) });
         };
         img.onerror = function () { reject(new Error('عکس خوانده نشد')); };
         img.src = fr.result;      };
@@ -517,6 +543,8 @@
     });
     p.images = galPaths;
     p.image = galPaths[0] || '';
+    /* رنگِ زمینهٔ عکسِ اصلی: قابِ پست در سایت همرنگِ حاشیهٔ خودِ عکس می‌شود */
+    if (gallery.length && gallery[0] && gallery[0].bg) p.bg = gallery[0].bg;
     if (galleryDirty || imageRemoved) p.imgVer = stamp;   /* کشِ عکسِ قدیمی در سایت دور زده می‌شود */
     if (editing.idx === null) data.products.push(p);
     else data.products[editing.idx] = p;
@@ -1933,8 +1961,8 @@
       msg('pubMsg', 'در حالِ فشرده‌سازیِ ' + R.fa(files.length) + ' عکس…', true);
       files.reduce(function (chain, f) {
         return chain.then(function () {
-          return compressImage(f, 1400, 0.78).then(function (b64) {
-            gallery.push({ b64: b64 });
+          return compressImage(f, 1400, 0.78).then(function (r) {
+            gallery.push({ b64: r.b64, bg: r.bg });
             galleryDirty = true;
             renderGallery();
           });

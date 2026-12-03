@@ -299,18 +299,22 @@ button { cursor: pointer; border: none; background: none; color: inherit; }
 /* عکسِ خالص: تمامِ قاب، بدونِ برش. ریشهٔ باگِ «زومِ عکس در هوم» این بود که
    object-fit:cover عکس را برایِ پرکردنِ قابِ ۲۳۰ پیکسلی می‌بُرید و لبه‌ها
    بیرون از کادر می‌افتاد. حالا عکسِ اصلی با contain کامل و سرِ پیکسلِ خودش
-   دیده می‌شود و جایِ خالیِ قاب با تاریِ خودِ همان عکس پر می‌شود (پس‌زمینهٔ
-   نرمِ هم‌رنگِ عکس) — نه برش، نه زوم */
+   دیده می‌شود و رنگِ پشتِ آن، رنگِ واقعیِ حاشیهٔ خودِ عکس است (نمونه‌برداری
+   در آپلود یا در js) — قابِ همهٔ پست‌ها یکدست می‌شود؛ لایهٔ تاریِ قبلی رویِ
+   عکس‌هایِ پس‌زمینه‌سفید لبهٔ سفیدِ ناهموار می‌ساخت.
+   سایهٔ ظریفِ پایین، مرزِ قابِ عکس و باکسِ توضیحات را مشخص می‌کند تا پستِ
+   پس‌زمینه‌سفید «یک تکهٔ سفید» به نظر نرسد */
 .cover.bare { padding: 0; }
-.cover.bare::after { display: none; }
-.cover.with-img.bare img.bare-bg {
-  position: absolute; inset: 0;
-  width: 100%; height: 100%;
-  object-fit: cover;
-  filter: blur(18px) saturate(1.15);
-  opacity: .45;
-  transform: scale(1.25);
-  border-radius: 0; box-shadow: none;
+.cover.with-img.bare {
+  background: var(--surface2, #faf3f5);
+  border-bottom: 1px solid var(--border);
+}
+.cover.with-img.bare::after {
+  display: block;
+  content: '';
+  position: absolute; inset: auto 0 0 0; height: 20px;
+  background: linear-gradient(to top, rgba(120, 60, 90, .16), transparent);
+  pointer-events: none; z-index: 2;
 }
 .cover.with-img.bare img.bare-fg {
   position: absolute; inset: 0;
@@ -423,8 +427,6 @@ html[data-theme='night'] .cover::after {
   position: relative; z-index: 1;
 }
 .card:hover .cover.with-img img { transform: scale(1.03); }
-/* پس‌زمینهٔ تاریِ عکسِ خالص نباید با هاور کوچک شود (لبه‌هایِ سخت دیده می‌شد) */
-.card:hover .cover.with-img.bare img.bare-bg { transform: scale(1.25); }
 
 /* گرافیکِ پارچه‌ای رویِ کاور */
 .cover .art {
@@ -905,6 +907,24 @@ html[data-theme='night'] .msg.err { background: #3a2222; }
 .wish-btn.active svg { fill: var(--accent); }
 .wish-btn.big { position: static; width: 40px; height: 40px; flex-shrink: 0; }
 .wish-btn.big svg { width: 19px; height: 19px; }
+/* پُپِ قلب: جهشِ قلب + ذره‌هایِ رنگیِ هم‌تم هنگامِ افزودن به علاقه‌مندی‌ها */
+.wish-btn.pop svg { animation: wishPop .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes wishPop {
+  0% { transform: scale(.5); }
+  55% { transform: scale(1.4); }
+  100% { transform: scale(1); }
+}
+.wish-btn .hp {
+  position: absolute; left: 50%; top: 50%;
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+  animation: hpFly .65s ease-out forwards;
+}
+@keyframes hpFly {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(.15); opacity: 0; }
+}
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .title-row h1 { flex: 1; }
 
@@ -918,6 +938,49 @@ html[data-theme='night'] .msg.err { background: #3a2222; }
 }
 .stock-badge svg { width: 12px; height: 12px; }
 .stock-badge.big { font-size: .84rem; padding: 6px 14px; margin: 4px 0 10px; }
+/* ۲ عدد یا کمتر: نشانِ فوریت با رنگِ اصلی و تپشِ ملایم */
+.stock-badge.urgent {
+  background: var(--accent); color: var(--accent-ink);
+  border-color: var(--accent);
+  animation: stockPulse 2.2s ease-in-out infinite;
+}
+@keyframes stockPulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+  50% { box-shadow: 0 0 0 6px transparent; }
+}
+
+/* ---------- نمایشِ تمام‌صفحهٔ عکس‌ها (صفحهٔ محصول) ---------- */
+#fsViewer {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(30, 12, 20, .93);
+  display: none; align-items: center; justify-content: center;
+}
+#fsViewer.open { display: flex; }
+#fsViewer .fs-img {
+  max-width: 94vw; max-height: 82vh;
+  object-fit: contain; border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+}
+.fs-close {
+  position: absolute; top: 14px; inset-inline-start: 14px;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(255, 255, 255, .12); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .25);
+  font-size: 1.05rem; cursor: pointer;
+}
+.fs-count {
+  position: absolute; top: 24px; inset-inline-end: 18px;
+  color: #fff; font-size: .9rem; opacity: .85;
+}
+.fs-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border-radius: 50%;
+  background: rgba(255, 255, 255, .12); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .25);
+  font-size: 1.5rem; line-height: 1; cursor: pointer;
+}
+.fs-arrow.next { left: 10px; }    /* در RTL بعدی سمتِ چپ */
+.fs-arrow.prev { right: 10px; }
 
 /* ---------- به‌زودی ---------- */
 .badge.soon, .soon-chip {

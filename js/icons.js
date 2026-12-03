@@ -374,6 +374,81 @@
     return i === -1; /* true = اضافه شد */
   }
 
+  /* ---------- پُپِ قلبِ علاقه‌مندی: جهشِ قلب + ذره‌هایِ رنگیِ هم‌تم ---------- */
+  function heartFx(btn) {
+    btn.classList.remove('pop');
+    void btn.offsetWidth;   /* ریستِ انیمیشن، حتی برایِ لمسِ پشت‌سرهم */
+    btn.classList.add('pop');
+    setTimeout(function () { btn.classList.remove('pop'); }, 600);
+    for (var i = 0; i < 7; i++) {
+      var s = document.createElement('span');
+      s.className = 'hp';
+      var a = (Math.PI * 2 * i) / 7 + Math.random() * 0.6;
+      var d = 22 + Math.random() * 16;
+      s.style.setProperty('--dx', Math.round(Math.cos(a) * d) + 'px');
+      s.style.setProperty('--dy', Math.round(Math.sin(a) * d) + 'px');
+      btn.appendChild(s);
+      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 750); })(s);
+    }
+  }
+
+  /* ---------- رنگِ قابِ عکسِ خالص ----------
+     حاشیهٔ عکس نمونه‌برداری می‌شود و قاب با همان رنگ پشتِ عکس پر می‌شود؛
+     قبلاً لایهٔ تاریِ خودِ عکس پشتِ عکس بود که رویِ عکس‌هایِ پس‌زمینه‌سفید
+     لبهٔ سفیدِ ناهموار می‌ساخت و نمایِ یکدستِ پست‌ها را خراب می‌کرد */
+  var edgeCache = {};
+  function edgeColor(src, cb) {
+    if (edgeCache[src]) { cb(edgeCache[src]); return; }
+    try {
+      var saved = sessionStorage.getItem('ninaEdge:' + src);
+      if (saved) { edgeCache[src] = saved; cb(saved); return; }
+    } catch (e) {}
+    var im = new Image();
+    im.onload = function () {
+      var color = '';
+      try {
+        var w = 24, h = Math.max(1, Math.round(24 * im.naturalHeight / im.naturalWidth) || 1);
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        var cx = cv.getContext('2d');
+        cx.drawImage(im, 0, 0, w, h);
+        var d = cx.getImageData(0, 0, w, h).data;
+        var r = 0, g = 0, b = 0, n = 0;
+        for (var y = 0; y < h; y++) {
+          for (var x = 0; x < w; x++) {
+            if (x !== 0 && x !== w - 1 && y !== 0 && y !== h - 1) continue;
+            var i = (y * w + x) * 4;
+            if (d[i + 3] < 128) continue;
+            r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+          }
+        }
+        if (n) color = 'rgb(' + Math.round(r / n) + ',' + Math.round(g / n) + ',' + Math.round(b / n) + ')';
+      } catch (e2) { color = ''; }
+      if (color) {
+        edgeCache[src] = color;
+        try { sessionStorage.setItem('ninaEdge:' + src, color); } catch (e3) {}
+      }
+      cb(color);
+    };
+    im.onerror = function () { cb(''); };
+    im.src = src;
+  }
+  function paintBare(root) {
+    (root || document).querySelectorAll('.cover.with-img.bare').forEach(function (el) {
+      if (el.getAttribute('data-bare-painted') || el.style.background) return;
+      var im = el.querySelector('img.bare-fg') || el.querySelector('img');
+      if (!im || !im.src) return;
+      if (!im.complete || !im.naturalWidth) {
+        im.addEventListener('load', function () { paintBare(); }, { once: true });
+        return;
+      }
+      el.setAttribute('data-bare-painted', '1');
+      edgeColor(im.src, function (color) {
+        if (color && !el.style.background) el.style.background = color;
+      });
+    });
+  }
+
   /* ---------- ناوبریِ پایینِ موبایل: نشانِ تبِ فعلی (مشترک بینِ همهٔ صفحه‌ها) ---------- */
   function bindBottomNav() {
     var nav = document.querySelector('.bottom-nav');
@@ -457,6 +532,17 @@
     if (navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.controller.postMessage('FILL_GAPS');
     }
+    /* رنگِ قابِ عکس‌هایِ خالص: بعد از هر رندر (هوم، دسته، علاقه‌مندی، جستجو،
+       صفحهٔ محصول) خودکار نمونه‌برداری و رنگ می‌شود — بدونِ دست‌زدن به هیچ
+       صفحهٔ جداگانه */
+    if ('MutationObserver' in window) {
+      var paintT = null;
+      new MutationObserver(function () {
+        if (paintT) return;
+        paintT = setTimeout(function () { paintT = null; paintBare(); }, 150);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+    paintBare();
     /* قلبِ علاقه‌مندی: یک‌جا برایِ همهٔ صفحه‌ها (کارت‌ها، صفحهٔ محصول، علاقه‌مندی‌ها).
        قبلاً در app.js بود که در همهٔ صفحه‌ها لود نمی‌شود و قلبِ صفحهٔ محصول
        بی‌پاسخ می‌ماند. */
@@ -466,6 +552,7 @@
       e.preventDefault();
       var on = wishToggle(b.getAttribute('data-wish'));
       b.classList.toggle('active', on);
+      if (on) heartFx(b);   /* پُپِ قلب + ذره‌هایِ رنگی، فقط وقتی اضافه می‌شود */
       /* در صفحهٔ علاقه‌مندی‌ها، حذف یعنی کارت برود */
       var grid = b.closest('.grid');
       if (grid && grid.id === 'wishGrid' && !on) {
@@ -494,6 +581,7 @@
     initTheme: initTheme, bindThemeToggle: bindThemeToggle,
     fetchJSON: fetchJSON, bindReveal: bindReveal,
     bindBottomNav: bindBottomNav, registerSW: registerSW,
-    wishGet: wishGet, wishHas: wishHas, wishToggle: wishToggle
+    wishGet: wishGet, wishHas: wishHas, wishToggle: wishToggle,
+    edgeColor: edgeColor, paintBare: paintBare
   };
 })();

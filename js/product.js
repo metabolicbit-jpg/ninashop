@@ -99,8 +99,7 @@
     function galSrc(src) { return src + (p.imgVer ? '?v=' + p.imgVer : ''); }
     var cover = imgs.length
       ? (bare
-        ? '<div class="cover with-img bare" id="mainCover">' +
-            '<img class="bare-bg" src="' + R.esc(galSrc(imgs[0])) + '" alt="" aria-hidden="true" decoding="async">' +
+        ? '<div class="cover with-img bare" id="mainCover"' + (p.bg ? ' style="background:' + R.esc(p.bg) + '"' : '') + '>' +
             '<img class="bare-fg" src="' + R.esc(galSrc(imgs[0])) + '" alt="' + R.esc(p.name) + '" decoding="async"></div>'
         : '<div class="cover with-img" id="mainCover" style="' + coverStyle(p) + '"><img src="' + R.esc(galSrc(imgs[0])) + '" alt="' + R.esc(p.name) + '" decoding="async"></div>')
       : '<div class="cover' + (hasArt ? ' with-art' : '') + '" style="' + coverStyle(p) + '">' +
@@ -115,7 +114,7 @@
     var soon = p.status === 'soon';
     var stockN = Number(p.stock);
     var stockHTML = (!soon && stockN > 0 && stockN <= 5)
-      ? '<span class="stock-badge big"><i data-ic="sparkles"></i> فقط ' + R.fa(stockN) + ' عدد مانده — سریع تصمیم بگیر</span>'
+      ? '<span class="stock-badge big' + (stockN <= 2 ? ' urgent' : '') + '"><i data-ic="sparkles"></i> فقط ' + R.fa(stockN) + ' عدد مانده — سریع تصمیم بگیر</span>'
       : '';
     var orderBox = soon
       ? '<div class="order-box soon-box">' +
@@ -172,20 +171,94 @@
     });
     updateOrder();
 
-    /* گالری: لمسِ بندانگشتی، عکسِ کاورِ اصلی را عوض می‌کند (هم پس‌زمینهٔ تاری هم عکسِ کامل) */
+    /* گالری: لمسِ بندانگشتی، عکسِ کاورِ اصلی را عوض می‌کند؛ رنگِ قاب هم برایِ
+       عکسِ تازه دوباره نمونه‌برداری می‌شود تا همرنگِ زمینهٔ همان عکس بماند */
     var mainCover = document.getElementById('mainCover');
+    var curGal = 0;
     if (mainCover && imgs.length > 1) {
       page.querySelectorAll('.gal-thumb').forEach(function (b) {
         b.addEventListener('click', function () {
           page.querySelectorAll('.gal-thumb').forEach(function (x) { x.classList.remove('on'); });
           b.classList.add('on');
-          var src = galSrc(imgs[Number(b.getAttribute('data-gal'))] || imgs[0]);
+          curGal = Number(b.getAttribute('data-gal')) || 0;
+          var src = galSrc(imgs[curGal] || imgs[0]);
           var fg = mainCover.querySelector('img.bare-fg') || mainCover.querySelector('img');
-          var bg = mainCover.querySelector('img.bare-bg');
           if (fg) fg.src = src;
-          if (bg) bg.src = src;
+          if (mainCover.classList.contains('bare')) {
+            mainCover.removeAttribute('data-bare-painted');
+            mainCover.style.background = '';
+            /* سراسری: querySelectorAll رویِ خودِ عنصر، خودش را نمی‌یابد */
+            if (R.paintBare) R.paintBare();
+          }
         });
       });
+    }
+
+    /* ---------- نمایشِ تمام‌صفحهٔ عکس‌ها ----------
+       لمسِ عکسِ اصلی: گالریِ تمام‌صفحه با کشیدنِ انگشت (راست: بعدی، چپ: قبلی).
+       لمسِ پس‌زمینه یا ✕ می‌بندد؛ کلیدِ Esc هم می‌بندد */
+    if (mainCover && imgs.length) {
+      var fsIdx = 0;
+      function showFs() {
+        var v = document.getElementById('fsViewer');
+        v.querySelector('.fs-img').src = galSrc(imgs[fsIdx]);
+        v.querySelector('.fs-count').textContent = R.fa(fsIdx + 1) + ' از ' + R.fa(imgs.length);
+        var arrows = v.querySelectorAll('.fs-arrow');
+        arrows.forEach(function (a) { a.style.display = imgs.length > 1 ? '' : 'none'; });
+      }
+      function fsGo(d) {
+        fsIdx = (fsIdx + d + imgs.length) % imgs.length;
+        showFs();
+      }
+      function closeFs() {
+        var v = document.getElementById('fsViewer');
+        if (v) v.classList.remove('open');
+        document.body.style.overflow = '';
+      }
+      mainCover.addEventListener('click', function () {
+        fsIdx = curGal;
+        var v = document.getElementById('fsViewer');
+        if (!v) {
+          v = document.createElement('div');
+          v.id = 'fsViewer';
+          v.innerHTML = '<button type="button" class="fs-close" aria-label="بستن">✕</button>' +
+            '<span class="fs-count"></span>' +
+            '<img class="fs-img" alt="' + R.esc(p.name) + '">' +
+            (imgs.length > 1
+              ? '<button type="button" class="fs-arrow next" aria-label="عکسِ بعدی">‹</button>' +
+                '<button type="button" class="fs-arrow prev" aria-label="عکسِ قبلی">›</button>'
+              : '');
+          document.body.appendChild(v);
+          v.querySelector('.fs-close').addEventListener('click', closeFs);
+          v.addEventListener('click', function (e) { if (e.target === v) closeFs(); });
+          var nxt = v.querySelector('.fs-arrow.next');
+          var prv = v.querySelector('.fs-arrow.prev');
+          if (nxt) nxt.addEventListener('click', function () { fsGo(1); });
+          if (prv) prv.addEventListener('click', function () { fsGo(-1); });
+          document.addEventListener('keydown', function (e) {
+            if (!v.classList.contains('open')) return;
+            if (e.key === 'Escape') closeFs();
+            /* جهتِ RTL: چپ = بعدی، راست = قبلی */
+            else if (e.key === 'ArrowLeft') fsGo(1);
+            else if (e.key === 'ArrowRight') fsGo(-1);
+          });
+          var tx = 0;
+          v.addEventListener('touchstart', function (e) { tx = e.changedTouches[0].clientX; }, { passive: true });
+          v.addEventListener('touchend', function (e) {
+            var dx = e.changedTouches[0].clientX - tx;
+            if (Math.abs(dx) > 40) fsGo(dx > 0 ? 1 : -1);   /* کشیدن به راست: بعدی (RTL) */
+          }, { passive: true });
+        }
+        showFs();
+        v.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      });
+      /* عکس‌هایِ دیگرِ گالری از پیش بار می‌شوند تا کشیدنِ انگشت بی‌درنگ باشد */
+      if (imgs.length > 1) {
+        setTimeout(function () {
+          imgs.slice(1).forEach(function (s) { var im = new Image(); im.src = galSrc(s); });
+        }, 800);
+      }
     }
 
     /* افزودن به سبد: با سایز و رنگِ انتخابی؛ اگر سایز لازم است و انتخاب نشده، یادآوری می‌شود */
@@ -226,7 +299,7 @@
           '<a href="product.html?id=' + encodeURIComponent(x.id) + '" aria-label="' + R.esc(x.name) + '">' +
             (x.image
               ? (x.bare
-                ? '<div class="cover with-img bare"><img class="bare-bg" src="' + R.esc(R.imgSrc(x)) + '" alt="" aria-hidden="true" loading="lazy" decoding="async"><img class="bare-fg" src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>'
+                ? '<div class="cover with-img bare"' + (x.bg ? ' style="background:' + R.esc(x.bg) + '"' : '') + '><img class="bare-fg" src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>'
                 : '<div class="cover with-img" style="' + coverStyle(x) + '"><img src="' + R.esc(R.imgSrc(x)) + '" alt="' + R.esc(x.name) + '" loading="lazy" decoding="async"></div>')
               : '<div class="cover' + ((x.art && R.ART && R.ART[x.art]) ? ' with-art' : '') + '" style="' + coverStyle(x) + '">' +
                 ((x.art && R.ART && R.ART[x.art]) ? R.art(x.art) : (x.art === 'none' ? '' : R.icon(x.icon || 'heart'))) + '</div>') +

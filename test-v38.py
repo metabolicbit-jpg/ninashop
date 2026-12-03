@@ -7,15 +7,23 @@
 #   ۳) جلوهٔ «به سبد اضافه شد»: توست می‌آید و دکمهٔ سبد کلاسِ bump می‌گیرد
 # دادهٔ محصولات با route رهگیری می‌شود تا محصولِ آزمایشیِ خودمان را ببینیم
 # (بدونِ دست‌زدن به data/products.json واقعیِ ریپو)
-import base64, subprocess, time, sys
+import json, struct, subprocess, time, sys, zlib
 from playwright.sync_api import sync_playwright
 
-# یک عکسِ عمودیِ آزمایشی (۱۰۰×۴۰۰): با cover بریده می‌شد، با contain کامل دیده می‌شود
-PNG = base64.b64decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAGQAAAGQCAYAAABk1XxpAAAABmJLR0QA/wD/AP+gvaeTAAAA'
-  'AXRSTlMAQObYZgAAAAlwSFlzAAALEwAACxMBAJqcGAAAAB1pVFh0Q29tbWVudAAAAAAAQ2Fw'
-  'dHVyZWQgYnkgUGFpbnQgMy4xNb6zrCwAAAAgdEVYdGljYzoAAGQAAAGQAABkAABkAACAP1ty'
-  'zgAAAABJRU5ErkJggg==')
+def make_png(w, h, rgb):
+    """PNGِ تک‌رنگِ ساده برایِ آزمایش (پیکسلِ شفاف ندارد تا نمونه‌برداریِ رنگ کار کند)"""
+    def chunk(typ, data):
+        return struct.pack('>I', len(data)) + typ + data + \
+               struct.pack('>I', zlib.crc32(typ + data) & 0xffffffff)
+    row = bytes(rgb) * w
+    raw = b''.join(b'\x00' + row for _ in range(h))
+    return (b'\x89PNG\r\n\x1a\n' +
+            chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(raw)) +
+            chunk(b'IEND', b''))
+
+# یک عکسِ عمودیِ آزمایشیِ (۱۰۰×۴۰۰): با cover بریده می‌شد، با contain کامل دیده می‌شود
+PNG = make_png(100, 400, (150, 60, 90))
 
 PRODUCTS = [
   {
@@ -76,16 +84,17 @@ try:
 
         # ---------- ۱) عکسِ خالص در هوم ----------
         page.goto('http://127.0.0.1:8899/index.html')
-        page.wait_for_timeout(800)
+        page.wait_for_timeout(900)
         fg = page.query_selector('.card .cover.with-img.bare img.bare-fg')
         bg = page.query_selector('.card .cover.with-img.bare img.bare-bg')
-        check('هوم: عکسِ خالص دو لایه رندر شد (پس‌زمینهٔ تاری + عکسِ کامل)', bool(fg and bg))
+        check('هوم: عکسِ خالص تک‌لایه رندر شد (لایهٔ تاری حذف شده)', bool(fg) and bg is None)
         if fg:
             fit = fg.evaluate("function (el) { return getComputedStyle(el).objectFit; }")
             check('هوم: عکسِ اصلی با object-fit:contain است (بدونِ برش و زوم)', fit == 'contain', fit)
-        if bg:
-            filt = bg.evaluate("function (el) { return getComputedStyle(el).filter; }")
-            check('هوم: پس‌زمینهٔ پشتِ عکس، تاریِ خودِ عکس است', 'blur' in filt, filt)
+        cover = page.query_selector('.card .cover.with-img.bare')
+        if cover:
+            bgc = cover.evaluate("function (el) { return el.style.background; }")
+            check('هوم: قاب با رنگِ نمونه‌برداری‌شده از حاشیهٔ عکس پر شد', bgc.startswith('rgb('), bgc)
 
         # ---------- ۲) گالریِ صفحهٔ محصول ----------
         page.goto('http://127.0.0.1:8899/product.html?id=p-test-bare')

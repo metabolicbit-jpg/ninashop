@@ -23,17 +23,19 @@
     return (p.sizes || []).slice().sort(function (a, b) { return sizeKey(a) - sizeKey(b); });
   }
 
-  /* عکسِ خالص: دو لایه — پس‌زمینهٔ تاریِ خودِ عکس + عکسِ کاملِ بدونِ برش.
-     قبلاً object-fit:cover عکس را می‌بُرید و در هوم زوم‌شده دیده می‌شد */
-  function bareImgs(p) {
+  /* عکسِ خالص: کامل و بدونِ برش (contain). رنگِ پشتِ عکس: اگر مدیر هنگامِ
+     آپلود نمونه‌برداری شده (p.bg) همان؛ وگرنه js بعد از لود، رنگِ حاشیهٔ عکس
+     را نمونه‌برداری می‌کند و قاب را همرنگِ زمینهٔ خودِ عکس می‌کند — لبهٔ
+     سفیدِ ناهموارِ نسخهٔ قبل (لایهٔ تاری) حذف شد */
+  function bareCover(p) {
     var src = R.esc(R.imgSrc(p));
-    return '<img class="bare-bg" src="' + src + '" alt="" aria-hidden="true" loading="lazy" decoding="async">' +
-      '<img class="bare-fg" src="' + src + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async">';
+    return '<div class="cover with-img bare"' + (p.bg ? ' style="background:' + R.esc(p.bg) + '"' : '') + '>' +
+      '<img class="bare-fg" src="' + src + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async"></div>';
   }
 
   function coverInner(p, big) {
     if (p.image) {
-      if (p.bare) return '<div class="cover with-img bare">' + bareImgs(p) + '</div>';
+      if (p.bare) return bareCover(p);
       return '<div class="cover with-img" style="' + coverStyle(p) + '">' +
         '<img src="' + R.esc(R.imgSrc(p)) + '" alt="' + R.esc(p.name) + '" loading="lazy" decoding="async">' +
         '</div>';
@@ -84,7 +86,8 @@
   function stockBadge(p) {
     var n = Number(p.stock);
     if (!(n > 0 && n <= 5)) return '';
-    return '<span class="stock-badge"><i data-ic="sparkles"></i> فقط ' + R.fa(n) + ' عدد مانده</span>';
+    /* ۲ عدد یا کمتر: نشانِ فوریت با رنگِ اصلی و تپشِ ملایم */
+    return '<span class="stock-badge' + (n <= 2 ? ' urgent' : '') + '"><i data-ic="sparkles"></i> فقط ' + R.fa(n) + ' عدد مانده</span>';
   }
 
   function productCard(p) {
@@ -705,6 +708,16 @@
       }
       R.paintIcons();
       R.bindReveal();
+      /* پیش‌بارگیریِ هوشمند: عکسِ اولِ چند محصولِ اول از قبل گرفته می‌شود تا
+         سرویس‌ورکر آن‌ها را در حافظهٔ گوشی داشته باشد؛ رویِ اینترنتِ اپراتور
+         (مثلِ همراه اول) بازدیدِ بعدی و رفتن به صفحهٔ محصول فوری می‌شود */
+      setTimeout(function () {
+        products.filter(function (p) { return p.status !== 'hidden' && p.image; })
+          .slice(0, 4).forEach(function (p) {
+            var im = new Image();
+            im.src = R.imgSrc(p);
+          });
+      }, 600);
     });
   }
 
