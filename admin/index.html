@@ -295,6 +295,26 @@
           <div class="field"><label>یادداشتِ نمایشی در صفحهٔ پرداخت (اختیاری)</label><input id="p-note" placeholder="مثلاً: ساعتِ پاسخگویی…"></div>
           <button class="btn btn-primary btn-sm" id="savePayments"><i data-ic="save"></i> ذخیره</button>
         </div>
+        <!-- v41 — هزینهٔ پست بر اساسِ استان/شهر (نرخ‌نامهٔ پست) -->
+        <div class="panel-card" id="card-shipping">
+          <h3><i data-ic="box"></i> هزینهٔ پست (نرخ‌نامهٔ پست)</h3>
+          <p class="hint">نرخِ پیشنهادیِ پستِ پیشتاز برایِ بستهٔ تا ۱ کیلوگرم (۱۴۰۵): درون‌استانی ۸۰ هزار، همجوار ۹۰ هزار، غیرهمجوار ۱۰۰ هزار تومان. وقتی نرخ‌نامهٔ پست عوض شد، همین‌جا به‌روزش کن؛ از آن پس هزینهٔ پستِ هر سفارش خودکار بر اساسِ استان و شهرِ مشتری حساب و به مبلغِ خرید اضافه می‌شود.</p>
+          <div class="field-row">
+            <div class="field"><label>نحوهٔ محاسبه</label>
+              <select id="ship-mode">
+                <option value="province">بر اساسِ استان و شهرِ مشتری (پیشنهادی)</option>
+                <option value="flat">مبلغِ ثابتِ قدیمی (فیلدِ «هزینهٔ ارسالِ» بالا)</option>
+              </select>
+            </div>
+            <div class="field"><label>نرخِ پیش‌فرض (تومان)</label><input id="ship-default" type="number" inputmode="numeric" min="0" step="1000" placeholder="100000"></div>
+          </div>
+          <div class="field"><label>ارسالِ رایگان برایِ خریدِ بالای (تومان — ۰ یعنی خاموش)</label><input id="ship-free" type="number" inputmode="numeric" min="0" step="10000" placeholder="0"></div>
+          <details id="ship-prov-box">
+            <summary>نرخِ هر استان (۳۱ استان — تومان)</summary>
+            <div class="prov-grid" id="ship-prov-grid"></div>
+          </details>
+          <button class="btn btn-primary btn-sm" id="saveShipping"><i data-ic="save"></i> ذخیرهٔ نرخ‌هایِ پست</button>
+        </div>
         <div class="panel-card">
           <h3><i data-ic="shirt"></i> بنرهایِ صفحهٔ اصلی (۳ کارتِ رنگی)</h3>
           <p class="hint">عنوان، متنِ کوچک، لینک و عکسِ هر کارت را اینجا تنظیم کن. عکسِ پس‌زمینه‌شفاف (PNG) قشنگ‌ترین می‌شود. اگر عکس ندهی، کارت فقط با متن ساخته می‌شود. لینکِ یک دسته مثلاً:</p>
@@ -349,6 +369,17 @@
             <p class="hint">در MacroDroid: Macro → + → Trigger: SMS Received (Sender: بانکِ تو) → Action: HTTP Request → RequestMethod: POST، URL همان آدرسِ بالا، Headers همان هدر، Body همان JSON. به‌جای ADMIN_TOKEN، توکنِ واقعی‌ات را بگذار و قالب را ذخیره کن. از آن پس هر واریزیِ هم‌مبلغ با یک سفارشِ باز، همان لحظه آن سفارش را تأیید می‌کند.</p>
           </details>
           <div id="ordersList"><p class="hint">هنوز سفارشی ثبت نشده.</p></div>
+        </div>
+        <!-- v41 — وب‌پوش: اعلانِ مرورگری برایِ مدیران -->
+        <div class="panel-card" id="card-push">
+          <h3><i data-ic="message"></i> اعلان‌هایِ مدیر (وب‌پوش)</h3>
+          <p class="hint">با فعال‌کردن، هر رویدادِ مهمِ فروشگاه — سفارشِ جدید، اعلامِ پرداخت، رسیدِ آمدن و تأییدِ واریز — به‌صورتِ اعلان رویِ گوشی/مرورگرِ تو می‌آید، حتی وقتی پنل بسته است. هر مدیر باید این کار را رویِ دستگاهِ خودش یک‌بار بزند. در آیفون باید ابتدا سایت را «Add to Home Screen» کرده باشی.</p>
+          <p class="hint" id="pushStatus">وضعیت: بررسی…</p>
+          <div class="field-row">
+            <button class="btn btn-primary btn-sm" id="pushEnable"><i data-ic="message"></i> فعال‌سازی اعلان‌ها</button>
+            <button class="btn btn-sm" id="pushTest"><i data-ic="eye"></i> اعلانِ آزمایشی</button>
+          </div>
+          <p class="hint" id="pushMsg" style="display:none"></p>
         </div>
       </section>
 

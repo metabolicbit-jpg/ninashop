@@ -1721,3 +1721,14 @@ input:disabled { opacity: .55; }
   max-height: 64px; max-width: 110px; object-fit: contain;
   filter: drop-shadow(0 6px 8px rgba(0,0,0,.18));
 }
+
+/* v41 — شبکهٔ نرخِ استان‌ها در پنلِ مدیر */
+.prov-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px;
+  margin: 10px 0; max-height: 300px; overflow-y: auto;
+}
+.prov-grid label {
+  display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-soft, #7a6f77);
+}
+.prov-grid input { width: 100%; }
+@media (max-width: 480px) { .prov-grid { grid-template-columns: 1fr; } }

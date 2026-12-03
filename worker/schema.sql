@@ -66,3 +66,13 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_email ON sessions (email, expires_at);
 CREATE INDEX IF NOT EXISTS idx_orders_email   ON orders (buyer_email, created_at DESC);
+
+-- وب‌پوشِ مدیران (v41): اشتراکِ مرورگرِ هر مدیر. Worker این جدول را
+-- در اولین ثبتِ اشتراک خودش می‌سازد؛ اینجا برایِ نصبِ تازه است.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint   TEXT PRIMARY KEY,               -- آدرسِ سرویسِ پوش (FCM و ...)
+  p256dh     TEXT NOT NULL,                  -- کلیدِ عمومیِ رمزنگاری (base64url)
+  auth       TEXT NOT NULL,                  -- رازِ رمزنگاری (base64url)
+  label      TEXT DEFAULT '',                -- برچسبِ مدیر
+  created_at INTEGER
+);

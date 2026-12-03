@@ -787,6 +787,7 @@
     set('s-instagram', c.instagram); set('s-telegram', c.telegram);
     set('s-whatsapp', c.whatsapp); set('s-phone', c.phone);
     fillPaymentsForm();
+    fillShippingCard();
     fillBanners();
   }
 
@@ -920,6 +921,139 @@
     };
     saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'تنظیماتِ پرداخت ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+  }
+
+  /* ---------- هزینهٔ پست بر اساسِ استان/شهر (v41) ----------
+     نرخ‌ها در site.shippingRates می‌روند و با همان «انتشار» به D1 و
+     ریپو می‌روند؛ سرورِ Worker همین نرخ‌ها را مرجع می‌داند و مبلغِ
+     پستِ هر سفارش را خودش حساب می‌کند. وقتی نرخ‌نامهٔ پست عوض شد
+     فقط همین‌جا به‌روز کن و انتشار بزن. */
+  var PROVINCES = ['آذربایجان شرقی', 'آذربایجان غربی', 'اردبیل', 'اصفهان', 'البرز', 'ایلام',
+    'بوشهر', 'تهران', 'چهارمحال و بختیاری', 'خراسان جنوبی', 'خراسان رضوی', 'خراسان شمالی',
+    'خوزستان', 'زنجان', 'سمنان', 'سیستان و بلوچستان', 'فارس', 'قزوین', 'قم', 'کردستان',
+    'کرمان', 'کرمانشاه', 'کهگیلویه و بویراحمد', 'گلستان', 'گیلان', 'لرستان', 'مازندران',
+    'مرکزی', 'هرمزگان', 'همدان', 'یزد'];
+  function fillShippingCard() {
+    var r = (data.site && data.site.shippingRates) || {};
+    set('ship-mode', (r.enabled === false) ? 'flat' : 'province');
+    set('ship-default', (r.default != null) ? r.default : 100000);
+    set('ship-free', r.freeAbove || 0);
+    var grid = document.getElementById('ship-prov-grid');
+    if (grid && !grid.children.length) {
+      PROVINCES.forEach(function (p) {
+        var l = document.createElement('label');
+        var t = document.createElement('span'); t.textContent = p;
+        var i = document.createElement('input');
+        i.type = 'number'; i.min = '0'; i.step = '1000'; i.inputMode = 'numeric';
+        i.id = 'ship-p-' + p; i.dataset.prov = p;
+        l.appendChild(t); l.appendChild(i);
+        grid.appendChild(l);
+      });
+    }
+    var def = (r.default != null) ? r.default : 100000;
+    PROVINCES.forEach(function (p) {
+      var i = document.getElementById('ship-p-' + p);
+      if (i) i.value = (r.byProvince && r.byProvince[p] != null) ? r.byProvince[p] : def;
+    });
+  }
+  function saveShipping() {
+    data.site.shippingRates = data.site.shippingRates || {};
+    var r = data.site.shippingRates;
+    r.enabled = get('ship-mode') !== 'flat';
+    r.default = Math.max(0, Number(R.normDigits(get('ship-default'))) || 0);
+    r.freeAbove = Math.max(0, Number(R.normDigits(get('ship-free'))) || 0);
+    r.byProvince = r.byProvince || {};
+    r.byCity = r.byCity || {};
+    PROVINCES.forEach(function (p) {
+      var i = document.getElementById('ship-p-' + p);
+      if (i) r.byProvince[p] = Math.max(0, Number(R.normDigits(i.value)) || 0);
+    });
+    saveLocal(); markDirty('site'); siteDirty = false;
+    msg('pubMsg', 'نرخ‌هایِ پست ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+  }
+
+  /* ---------- اعلان‌هایِ مدیر (وب‌پوش، v41) ----------
+     هر مدیر رویِ دستگاهِ خودش «فعال‌سازی اعلان‌ها» را می‌زند؛ مرورگرِ او
+     اشتراکِ پوش می‌سازد و در D1 ثبت می‌شود. از آن پس هر رویدادِ مهم
+     (سفارشِ جدید، اعلامِ پرداخت، رسید، تأییدِ واریز) به همهٔ مدیران
+     اعلان می‌رود، حتی وقتی پنل بسته است. */
+  function pushMsg(t, ok) {
+    var m = document.getElementById('pushMsg');
+    if (!m) return;
+    m.textContent = t; m.style.display = '';
+    m.style.color = ok ? 'var(--ok, #2e9e6b)' : '#e8536f';
+  }
+  function pushStatusText() {
+    var el = document.getElementById('pushStatus');
+    if (!el || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      if (el) el.textContent = 'وضعیت: این مرورگر از اعلانِ وب پشتیبانی نمی‌کند.';
+      return;
+    }
+    navigator.serviceWorker.getRegistration('../sw.js').then(function (reg) {
+      if (!reg) { el.textContent = 'وضعیت: اعلان‌ها خاموش است.'; return; }
+      return reg.pushManager.getSubscription().then(function (sub) {
+        el.textContent = sub ? 'وضعیت: اعلان‌ها رویِ این دستگاه فعال است ✓'
+                             : 'وضعیت: اعلان‌ها خاموش است.';
+      });
+    }).catch(function () {
+      if (el) el.textContent = 'وضعیت: اعلان‌ها خاموش است.';
+    });
+  }
+  function fillPushCard() { pushStatusText(); }
+  function enablePush() {
+    if (!window.NinaAPI) { pushMsg('پلِ API (js/api.js) بارگذاری نشده است.', false); return; }
+    var tk = adminToken();
+    if (!tk) { pushMsg('اول توکنِ مدیر (ADMIN_TOKEN) را در تبِ سفارش‌ها ذخیره کن.', false); return; }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      pushMsg('این مرورگر از اعلانِ وب پشتیبانی نمی‌کند.', false); return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+      pushMsg('اعلان‌ها در تنظیماتِ مرورگر مسدود شده؛ از آیکنِ قفلِ کنارِ آدرس اجازهٔ اعلان بده.', false);
+      return;
+    }
+    navigator.serviceWorker.register('../sw.js').then(function (reg) {
+      return (typeof Notification !== 'undefined' && Notification.permission !== 'granted'
+        ? Notification.requestPermission()
+        : Promise.resolve(Notification ? Notification.permission : 'granted')
+      ).then(function (perm) {
+        if (perm !== 'granted') { pushMsg('اجازهٔ اعلان داده نشد.', false); return null; }
+        return window.NinaAPI.pushKey().then(function (k) {
+          return reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlB64ToUint8(k.publicKey)
+          });
+        });
+      });
+    }).then(function (sub) {
+      if (!sub) return;
+      var j = sub.toJSON();
+      return window.NinaAPI.adminPushSubscribe(tk, {
+        endpoint: j.endpoint, keys: j.keys, label: 'پنلِ مدیر'
+      }).then(function () {
+        pushMsg('اعلان‌ها فعال شد ✓ — از این پس رویدادهایِ فروشگاه را می‌بینی. با «اعلانِ آزمایشی» امتحان کن.', true);
+        pushStatusText();
+      });
+    }).catch(function (e) {
+      pushMsg('فعال‌سازی نشد: ' + (e && e.message ? e.message : 'خطایِ نامشخص'), false);
+    });
+  }
+  function urlB64ToUint8(b64) {
+    var s = String(b64).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function testPush() {
+    var tk = adminToken();
+    if (!tk) { pushMsg('اول توکنِ مدیر (ADMIN_TOKEN) را ذخیره کن.', false); return; }
+    window.NinaAPI.adminPushTest(tk).then(function (r) {
+      var res = r && r.result || {};
+      pushMsg(res.sent ? 'اعلانِ آزمایشی فرستاده شد به ' + R.fa(res.sent) + ' دستگاه ✓'
+        : ('فرستاده نشد: ' + (res.skipped || res.error || 'هیچ دستگاهی ثبت نشده')), !!res.sent);
+    }).catch(function (e) {
+      pushMsg('فرستاده نشد: ' + (e && e.message), false);
+    });
   }
 
   /* ---------- سفارش‌ها (کارت به کارت) ----------
@@ -2060,7 +2194,10 @@
     on('saveSite', 'click', saveSite);
     on('saveChannels', 'click', saveChannels);
     on('savePayments', 'click', savePayments);
+    on('saveShipping', 'click', saveShipping);
     on('saveBanners', 'click', saveBanners);
+    on('pushEnable', 'click', enablePush);
+    on('pushTest', 'click', testPush);
     on('decodeOrder', 'click', decodeOrder);
     on('syncOrders', 'click', function () { syncOrders(false); });
     /* زیرِ تب‌هایِ حسابداری: فروش / هزینه و سود / انبار
@@ -2358,6 +2495,7 @@
     }
     renderDirty();
     renderLog();
+    fillPushCard();
     bind();
     syncContent();  /* محتوایِ زنده (D1 یا ریپو) با کشِ محلی یکی می‌شود */
     /* هم‌گام‌سازیِ خودکار: پنل همیشه تقریباً زنده است؛ دکمه فقط برای فورِ دستی مانده.

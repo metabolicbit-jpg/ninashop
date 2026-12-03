@@ -130,6 +130,37 @@ function normDigits(s) {
 function validPhone(p) { return /^0\d{10}$/.test(normDigits(p)); }
 function validEmail(e) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '')); }
 
+/* ---------- هزینهٔ پست بر اساس استان/شهر (v41) ----------
+   نرخ‌ها در پنلِ مدیر (تبِ سایت) نگه‌داری می‌شوند و با data/site.json
+   هم‌راه می‌شوند: site.shippingRates = { enabled, default, freeAbove,
+   byProvince: {استان: تومان}, byCity: {شهر: تومان} }.
+   سرور این را «مرجع» می‌داند: مبلغِ پستِ سفارش همیشه این‌جا حساب
+   می‌شود، نه با عددِ مرورگرِ مشتری. شهر اگر در byCity بود بر
+   استان مقدم است؛ سقفِ رایگان (freeAbove) بالاتر از همه. */
+function normFa(s) {
+  return String(s || '')
+    .replace(/\u200c/g, ' ')
+    .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function shippingCost(cfg, province, city, itemsTotal) {
+  const pay = cfg && cfg.payments && cfg.payments.cardToCard;
+  const flat = Number((pay && pay.shippingFee) || 0);
+  const r = cfg && cfg.shippingRates;
+  if (!r || !r.enabled) return flat;
+  if (r.freeAbove && Number(itemsTotal) >= Number(r.freeAbove)) return 0;
+  const p = normFa(province), c = normFa(city);
+  if (c && r.byCity) {
+    for (const k in r.byCity) { if (normFa(k) === c) return Number(r.byCity[k]) || 0; }
+  }
+  if (p && r.byProvince) {
+    for (const k in r.byProvince) { if (normFa(k) === p) return Number(r.byProvince[k]) || 0; }
+  }
+  if (r.default !== undefined && r.default !== null && r.default !== '') return Number(r.default) || 0;
+  return flat;
+}
+
 /* ---------- حسابِ کاربریِ مشتری: رمز و نشست ----------
    رمز هرگز خام ذخیره نمی‌شود: PBKDF2-SHA256 با ۱۰۰هزار دور و
    نمکِ تصادفی (استانداردِ Web Crypto در Worker). نشست‌ها توکنِ
@@ -203,7 +234,7 @@ async function newSession(env, email) {
 }
 
 /* ---------- اقلام: تطبیق با محصولاتِ واقعیِ سایت ---------- */
-async function priceItems(env, rawItems) {
+async function priceItems(env, rawItems, buyer) {
   const cfg = await siteCfg(env);
   const products = await productsCfg(env);
   const out = [];
@@ -216,8 +247,142 @@ async function priceItems(env, rawItems) {
     itemsTotal += p.price * qty;
   }
   if (!out.length) return { error: 'سبدِ خالی است' };
-  const shipping = Number((cfg.payments && cfg.payments.cardToCard && cfg.payments.cardToCard.shippingFee) || 0);
+  const b = buyer || {};
+  const shipping = shippingCost(cfg, b.province, b.city, itemsTotal);
   return { items: out, itemsTotal: itemsTotal, shipping: shipping };
+}
+
+/* ---------- وب‌پوش برای مدیران (v41) ----------
+   اعلانِ مرورگری (Web Push استاندارد) به همهٔ مدیرانی که در پنل
+   «فعال‌سازی اعلان‌ها» را زده‌اند. رمزنگاری بر اساس RFC 8291
+   (aes128gcm) و هویتِ سرور با VAPID (RFC 8292) — هر دو با
+   Web Cryptoِ خودِ Worker، بدونِ هیچ کتابخانهٔ بیرونی.
+   کلیدِ عمومی VAPID در کد است (عمومی بودنِ آن مشکلی ندارد)؛
+   کلیدِ خصوصی در Secret به نامِ VAPID_PRIVATE_KEY (متنِ JWK). */
+const PUSH_PUBLIC_KEY = 'BE3XGzdm5m9aAoUHn6ACIYmuaGEY8vvKuttCt88--zhmCZxvYb8TDSWrh5FdzyRyLuUt9fgf47osa9hvUWOPCMg';
+const PUSH_SUB_MAILTO = 'mailto:admin@banooi.ir';
+
+function b64uEnc(bytes) {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = '';
+  for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64uDec(s) {
+  s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+function concatBytes() {
+  let n = 0;
+  for (const a of arguments) n += a.length;
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const a of arguments) { out.set(a, at); at += a.length; }
+  return out;
+}
+async function hkdf(salt, ikm, info, len) {
+  const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: salt, info: info }, key, len * 8));
+}
+
+/* JWTِ VAPID با امضایِ ES256 (ECDSA P-256) — Web Crypto امضا را به
+   شکلِ خامِ r||s می‌دهد که دقیقاً همان چیزی است که JWT می‌خواهد. */
+async function vapidJwt(endpointOrigin, privJwk) {
+  const enc = new TextEncoder();
+  const head = b64uEnc(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const pay = b64uEnc(enc.encode(JSON.stringify({
+    aud: endpointOrigin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: PUSH_SUB_MAILTO
+  })));
+  const input = head + '.' + pay;
+  const key = await crypto.subtle.importKey('jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(input)));
+  return input + '.' + b64uEnc(sig);
+}
+
+/* رمزنگاریِ پیام به شکلِ aes128gcm (RFC 8188/8291):
+   ECDHِ گذرا با کلیدِ عمومیِ مشترک‌کننده، مشتقِ کلیدها با HKDF،
+   و سرصفحهٔ aes128gcm (نمک + طولِ رکورد + کلیدِ عمومیِ گذرا). */
+async function encryptAes128gcm(payload, recvP256dh, recvAuth) {
+  const enc = new TextEncoder();
+  const recvRaw = b64uDec(recvP256dh);
+  const recvPub = await crypto.subtle.importKey('raw', recvRaw, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: recvPub }, eph.privateKey, 256));
+  const ephPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const auth = b64uDec(recvAuth);
+  const info = concatBytes(enc.encode('WebPush: info'), new Uint8Array([0]), recvRaw, ephPub);
+  const ikm = await hkdf(auth, secret, info, 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const record = concatBytes(payload, new Uint8Array([2])); /* جداکنندهٔ بالشتک */
+  const ct = new Uint8Array(await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce },
+    await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']),
+    record));
+  const header = new Uint8Array(86); /* 16 نمک + 4 طولِ رکورد + 1 طولِ کلید + 65 کلیدِ گذرا */
+  header.set(salt, 0);
+  new DataView(header.buffer).setUint32(16, 4096);
+  header[20] = 65;
+  header.set(ephPub, 21);
+  return concatBytes(header, ct);
+}
+
+/* ارسالِ یک اعلان به یک اشتراک؛ 404/410 یعنی اشتراکِ مرده → حذف */
+async function sendWebPush(env, sub, payload) {
+  const privJwk = JSON.parse(env.VAPID_PRIVATE_KEY);
+  const jwt = await vapidJwt(new URL(sub.endpoint).origin, privJwk);
+  const body = await encryptAes128gcm(payload, sub.p256dh, sub.auth);
+  const res = await fetch(sub.endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': 'vapid t=' + jwt + ', k=' + PUSH_PUBLIC_KEY,
+      'Content-Type': 'application/octet-stream',
+      'Content-Encoding': 'aes128gcm',
+      'TTL': '2419200'
+    },
+    body: body
+  });
+  return res.status;
+}
+
+/* اعلان به همهٔ مدیران؛ هرگز سفارش را نمی‌شکند: همهٔ خطاها خورده می‌شوند */
+async function notifyAdmins(env, title, text, url) {
+  if (!env.VAPID_PRIVATE_KEY) return { sent: 0, skipped: 'کلیدِ VAPID تنظیم نشده' };
+  try {
+    const { results } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs').all();
+    const payload = new TextEncoder().encode(JSON.stringify({
+      title: title, body: text || '', url: url || '/admin/index.html'
+    }));
+    let sent = 0;
+    for (const s of (results || [])) {
+      try {
+        const st = await sendWebPush(env, s, payload);
+        if (st >= 200 && st < 300) sent++;
+        else if (st === 404 || st === 410) {
+          await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=?1').bind(s.endpoint).run();
+        }
+      } catch (e) {}
+    }
+    return { sent: sent };
+  } catch (e) {
+    return { sent: 0, error: String(e && e.message) };
+  }
+}
+/* فقط برایِ تست: رمزنگاری و JWT باید مستقل هم درست دربیایند */
+export const __push = { vapidJwt, encryptAes128gcm, b64uEnc, b64uDec, shippingCost, normFa };
+/* پاک‌کردنِ کشِ پیکربندی بینِ آزمایش‌ها */
+export function __resetCaches() { cfgCache = { at: 0, data: null }; prodCache = { at: 0, list: null }; }
+/* اعلانِ پس‌زمینه: جوابِ درخواست را نگه نمی‌دارد */
+function pushLater(ctx, env, title, text, url) {
+  try { if (ctx && ctx.waitUntil) ctx.waitUntil(notifyAdmins(env, title, text, url)); } catch (e) {}
 }
 
 /* ---------- روتر ---------- */
@@ -248,7 +413,7 @@ export default {
         const buyerEmail = String(b.email || '').trim().toLowerCase();
         if (b.email && !validEmail(buyerEmail)) return json({ error: 'ایمیل نامعتبر است' }, 400, origin);
 
-        const priced = await priceItems(env, body.items);
+        const priced = await priceItems(env, body.items, b);
         if (priced.error) return json({ error: priced.error }, 400, origin);
 
         const code = newCode();
@@ -267,6 +432,8 @@ export default {
           String(b.address).trim(), b.note || '', buyerEmail, now, now + ORDER_TTL_HOURS * 3600000, now
         ).run();
 
+        pushLater(ctx, env, 'سفارشِ جدید ثبت شد',
+          code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim(), '/admin/index.html');
         return json({ ok: true, code: code, pricing: pricing, expiresAt: now + ORDER_TTL_HOURS * 3600000 }, 200, origin);
       }
 
@@ -287,6 +454,8 @@ export default {
         if (o.status !== 'created') return json({ ok: true, status: o.status }, 200, origin);
         if (Date.now() > o.expires_at) return json({ error: 'مهلتِ پرداخت تمام شده' }, 410, origin);
         await env.DB.prepare("UPDATE orders SET status='sent', updated_at=?2 WHERE code=?1").bind(mPaid[1], Date.now()).run();
+        pushLater(ctx, env, 'مشتری گفت پرداخت کرده',
+          'سفارشِ ' + mPaid[1] + ' را «پرداخت کردم» اعلام کرد؛ رسید را بررسی کن.', '/admin/index.html');
         return json({ ok: true, status: 'sent' }, 200, origin);
       }
 
@@ -310,6 +479,8 @@ export default {
         const st = o.status === 'created' ? 'sent' : o.status;
         await env.DB.prepare('UPDATE orders SET status=?2, receipt_text=?3, receipt_img=?4, updated_at=?5 WHERE code=?1')
           .bind(mReceipt[1], st, text, img, Date.now()).run();
+        pushLater(ctx, env, 'رسیدِ پرداخت آمد',
+          'سفارشِ ' + mReceipt[1] + (text ? ' — متنِ پیامکِ بانکی' : ' — عکسِ رسید') , '/admin/index.html');
         return json({ ok: true, status: st }, 200, origin);
       }
 
@@ -410,6 +581,11 @@ export default {
         return json({ ok: true, key: mContent[1], updated: row.updated_at, data: JSON.parse(row.json) }, 200, origin);
       }
 
+      /* ---------- وب‌پوش: کلیدِ عمومیِ VAPID (عمومی است) ---------- */
+      if (path === '/api/push/key' && request.method === 'GET') {
+        return json({ ok: true, publicKey: PUSH_PUBLIC_KEY }, 200, origin);
+      }
+
       /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
       const auth = request.headers.get('Authorization') || '';
       const isAdmin = auth === 'Bearer ' + env.ADMIN_TOKEN;
@@ -434,6 +610,43 @@ export default {
             'INSERT INTO content (key,json,updated_at) VALUES (?1,?2,?3) ON CONFLICT(key) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at'
           ).bind(mContentPut[1], text, now).run();
           return json({ ok: true, key: mContentPut[1], updated: now }, 200, origin);
+        }
+
+        /* ---------- وب‌پوشِ مدیران: اشتراک‌ها ----------
+           هر مدیر با دکمهٔ «فعال‌سازی اعلان‌ها» در پنل، اشتراکِ مرورگرِ
+           خودش را این‌جا ثبت می‌کند؛ جدولِ push_subs خودش ساخته می‌شود. */
+        if (path === '/api/admin/push/subscribe' && request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          const ep = body && body.endpoint ? String(body.endpoint) : '';
+          const keys = body && body.keys || {};
+          if (!/^https:\/\//.test(ep)) return json({ error: 'آدرسِ اشتراک نامعتبر است' }, 400, origin);
+          if (!keys.p256dh || !keys.auth) return json({ error: 'کلیدهایِ اشتراک ناقص است' }, 400, origin);
+          await env.DB.prepare(
+            'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, label TEXT DEFAULT \'\', created_at INTEGER)'
+          ).run();
+          await env.DB.prepare(
+            'INSERT INTO push_subs (endpoint,p256dh,auth,label,created_at) VALUES (?1,?2,?3,?4,?5) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, label=excluded.label, created_at=excluded.created_at'
+          ).bind(ep, String(keys.p256dh), String(keys.auth), String(body.label || ''), Date.now()).run();
+          return json({ ok: true }, 200, origin);
+        }
+        if (path === '/api/admin/push/unsubscribe' && request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          if (body && body.endpoint) {
+            await env.DB.prepare('DELETE FROM push_subs WHERE endpoint=?1').bind(String(body.endpoint)).run();
+          }
+          return json({ ok: true }, 200, origin);
+        }
+        if (path === '/api/admin/push/list' && request.method === 'GET') {
+          await env.DB.prepare(
+            'CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, label TEXT DEFAULT \'\', created_at INTEGER)'
+          ).run();
+          const { results } = await env.DB.prepare('SELECT endpoint, label, created_at FROM push_subs ORDER BY created_at DESC').all();
+          return json({ ok: true, subs: results || [] }, 200, origin);
+        }
+        if (path === '/api/admin/push/test' && request.method === 'POST') {
+          const r = await notifyAdmins(env, 'بانویی — اعلانِ آزمایشی',
+            'اگر این پیام را می‌بینی، اعلان‌هایِ پنل رویِ این مرورگر فعال است.', '/admin/index.html');
+          return json({ ok: true, result: r }, 200, origin);
         }
 
         /* ---------- پیامکِ بانکی: تأییدِ خودکار با مبلغِ انگشت‌نگار ----------
@@ -476,6 +689,10 @@ export default {
             return paidAmts.indexOf(a) === -1 && paidAmts.indexOf(a * 10) === -1 && paidAmts.indexOf(a / 10) === -1;
           });
           if (!matches.length) return json({ ok: false, reason: 'هیچ سفارشِ بازی با این مبالغ پیدا نشد', unmatched: cleanUnmatched }, 200, origin);
+          for (const mt of matches) {
+            pushLater(ctx, env, 'واریز تأیید شد ✓',
+              'سفارشِ ' + mt.code + ' به مبلغِ ' + mt.amount + ' تومان با پیامکِ بانکی تأیید شد.', '/admin/index.html');
+          }
           return json({ ok: true, matches: matches, unmatched: cleanUnmatched }, 200, origin);
         }
 
@@ -566,6 +783,11 @@ export default {
           }
           await env.DB.prepare('UPDATE orders SET ' + sets.join(',') + ' WHERE code=?1')
             .bind(mAdmin[1], ...vals).run();
+          /* تأییدِ تازهٔ پرداخت: بقیهٔ مدیرها هم بدانند */
+          if ((status === 'paid' || status === 'shipped') && !o.paid_at) {
+            pushLater(ctx, env, 'پرداخت تأیید شد ✓',
+              'سفارشِ ' + mAdmin[1] + ' تأیید شد (تأییدِ دستیِ مدیر).', '/admin/index.html');
+          }
           return json({ ok: true, status: status, stockDone: !!stockDone }, 200, origin);
         }
       }

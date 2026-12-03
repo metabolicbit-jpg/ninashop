@@ -11,10 +11,7 @@
    - اگر شبکه دیر جواب داد، اول همان صفحه از کش پیدا می‌شود
      (حتی بدونِ پارامترِ آدرس)؛ صفحهٔ اصلی فقط آخرین پناه است
    ============================================================ */
-var CACHE = 'nina_v40'; /* v40: پنلِ مدیریت همیشه محتوایِ زنده (هر درخواستی که
-   از صفحهٔ پنل برخاسته باشد از سرویس‌ورکر رد می‌شود؛ ریشهٔ «پنلِ هر همکار
-   چیزِ دیگری نشان می‌داد» و «تغییرها بعداً برمی‌گشتند»)، تامنیلِ عکس‌ها در
-   پنل (مسیرِ نسبی زیرِ /admin می‌شکست) و آیکنِ سبدِ خالی/پر در ناوبریِ پایین.
+var CACHE = 'nina_v41'; /* v41: هزینهٔ پست بر اساسِ استان/شهر + اعلانِ وب‌پوشِ مدیران.
    چون js و css عوض شده، نسخهٔ کش یک واحد بالا رفت تا همهٔ کاربران نسخهٔ
    تازه را بگیرند؛ کش‌هایِ کهنه در activate پاک می‌شوند. */
 var CORE = [
@@ -319,4 +316,38 @@ self.addEventListener('fetch', function (e) {
       });
     })
   );
+});
+/* ============================================================
+   v41 — اعلان‌هایِ مدیر (وب‌پوش)
+   سرورِ Worker، رویدادهایِ مهم (سفارشِ جدید، اعلامِ پرداخت، رسید،
+   تأییدِ واریز) را با VAPID می‌فرستد؛ این‌جا نشان داده می‌شود.
+   لمسِ اعلان، پنلِ مدیریت را باز می‌کند.
+   ============================================================ */
+self.addEventListener('push', function (e) {
+  var d = {};
+  try { d = e.data.json(); } catch (err) {
+    try { d = { body: e.data.text() }; } catch (err2) { d = {}; }
+  }
+  e.waitUntil(self.registration.showNotification(d.title || 'بانویی', {
+    body: d.body || '',
+    icon: 'assets/icons/icon-192.png',
+    badge: 'assets/icons/icon-192.png',
+    dir: 'rtl',
+    lang: 'fa',
+    tag: 'nina-push',
+    renotify: true,
+    data: { url: d.url || '/admin/index.html' }
+  }));
+});
+
+self.addEventListener('notificationclick', function (e) {
+  e.notification.close();
+  var url = (e.notification.data && e.notification.data.url) || '/admin/index.html';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url && c.url.indexOf(url) > -1) return c.focus();
+    }
+    return self.clients.openWindow(url);
+  }));
 });

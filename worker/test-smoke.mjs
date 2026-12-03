@@ -1,6 +1,6 @@
 /* تستِ دودِ Worker: POST /api/orders و GET /api/admin/orders با env ساختگی */
 import { readFileSync } from 'node:fs';
-import worker from './src/index.js';
+import worker, { __resetCaches } from './src/index.js';
 
 const site = JSON.parse(readFileSync('../data/site.json', 'utf8'));
 const products = JSON.parse(readFileSync('../data/products.json', 'utf8'));
@@ -22,6 +22,7 @@ function mkStmt(sql, args) {
       return { success: true };
     },
     all: async () => {
+      if (sql.includes('FROM push_subs')) return { results: globalThis.__pushSubs || [] };
       if (sql.includes('FROM content ORDER')) {
         return { results: Object.keys(contentStore).map(k => ({ key: k, json: contentStore[k].json, updated_at: contentStore[k].updated_at })) };
       }
@@ -352,6 +353,88 @@ check('سفارش با ایمیلِ بد → 400', r38.status === 400, String(r3
 globalThis.__userRow = null;
 globalThis.__sessionRow = null;
 globalThis.__myOrders = null;
+
+/* ۱۵: هزینهٔ پست بر اساسِ استان/شهر (v41) */
+check('سفارشِ تهران → پستِ نرخِ تهران در pricing', j1.pricing && j1.pricing.shipping === (site.shippingRates && site.shippingRates.byProvince['تهران']), JSON.stringify(j1.pricing));
+
+/* نرخِ متفاوتِ استان و شهر، سقفِ رایگان، و مقدم‌بودنِ شهر بر استان */
+__resetCaches();
+const siteShip = Object.assign({}, site, {
+  shippingRates: { enabled: true, default: 100000, freeAbove: 2000000,
+    byProvince: { 'تهران': 45000, 'فارس': 80000 }, byCity: { 'نجف‌آباد': 70000 } }
+});
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(siteShip);
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+async function shipOf(buyer, items) {
+  const r = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ items: items || [{ id: products[0].id, qty: 1 }], buyer: buyer })
+  }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+  const j = await r.json();
+  return j.pricing ? j.pricing.shipping : ('err:' + JSON.stringify(j));
+}
+check('نرخِ استانِ تهران → ۴۵ هزار', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'تهران', city: 'تهران' }) === 45000);
+check('نرخِ استانِ فارس → ۸۰ هزار', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'فارس', city: 'شیراز' }) === 80000);
+check('نرخِ شهرِ نجف‌آباد بر استانِ اصفهان مقدم', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف‌آباد' }) === 70000);
+check('استانِ بدونِ نرخ → پیش‌فرضِ ۱۰۰ هزار', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'سیستان و بلوچستان', city: 'زابل' }) === 100000);
+check('بالای سقفِ رایگان → پستِ صفر', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'فارس', city: 'شیراز' }, [{ id: products[0].id, qty: 20 }]) === 0);
+check('نویسه‌های عربی/فاصلهٔ اضافه هم می‌خورند (نجف‌آباد بدونِ نیم‌فاصله)', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف آباد' }) === 70000);
+__resetCaches();
+const siteFlat = Object.assign({}, site, { shippingRates: { enabled: false, default: 999 } });
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(siteFlat);
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+check('حالتِ «مبلغِ ثابت» → همان هزینهٔ ارسالِ قدیمی', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'تهران', city: 'تهران' }) === Number(site.payments.cardToCard.shippingFee || 0));
+__resetCaches();
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(site);
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+
+/* ۱۶: وب‌پوشِ مدیران (v41) */
+const rpk = await worker.fetch(new Request('https://api.banooi.ir/api/push/key'), { DB: db }, {});
+const jpk = await rpk.json();
+check('GET /api/push/key → کلیدِ عمومیِ VAPID', rpk.status === 200 && jpk.ok && typeof jpk.publicKey === 'string' && jpk.publicKey.length > 80, JSON.stringify(jpk).slice(0, 80));
+
+const rps1 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/push/subscribe', {
+  method: 'POST', headers: H, body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/ep1', keys: { p256dh: 'k', auth: 'a' } })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ثبتِ اشتراک بدونِ توکن → 401', rps1.status === 401, String(rps1.status));
+
+const rps2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/push/subscribe', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ endpoint: 'http://insecure/ep', keys: { p256dh: 'k', auth: 'a' } })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('اشتراکِ غیرِ https → 400', rps2.status === 400, String(rps2.status));
+
+const rps3 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/push/subscribe', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ endpoint: 'https://fcm.googleapis.com/ep1', keys: { p256dh: 'k1', auth: 'a1' }, label: 'گوشیِ مدیر' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('ثبتِ اشتراک با توکن → 200 و CREATE TABLE + INSERT', rps3.status === 200 &&
+  calls.some(c => c.sql.startsWith('CREATE TABLE IF NOT EXISTS push_subs')) &&
+  calls.some(c => c.sql.startsWith('INSERT INTO push_subs')), JSON.stringify(await rps3.json()));
+
+globalThis.__pushSubs = [{ endpoint: 'https://fcm.googleapis.com/ep1', label: 'گوشیِ مدیر', created_at: 1 }];
+const rpl = await worker.fetch(new Request('https://api.banooi.ir/api/admin/push/list', {
+  headers: Object.assign({}, H, { Authorization: 'Bearer test-token' })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const jpl = await rpl.json();
+check('فهرستِ اشتراک‌ها → ۱ دستگاه', rpl.status === 200 && jpl.ok && jpl.subs.length === 1, JSON.stringify(jpl));
+
+const rpt = await worker.fetch(new Request('https://api.banooi.ir/api/admin/push/test', {
+  method: 'POST', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }), body: '{}'
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const jpt = await rpt.json();
+check('اعلانِ آزمایشی بدونِ کلیدِ خصوصی → با پیامِ روشن رد می‌شود (سفارش نمی‌شکند)',
+  rpt.status === 200 && jpt.ok && jpt.result && jpt.result.sent === 0 && jpt.result.skipped, JSON.stringify(jpt));
+globalThis.__pushSubs = null;
 
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');

@@ -45,16 +45,23 @@
       var p = products.filter(function (x) { return x.id === it.id; })[0];
       return s + (p ? Number(p.price) * Number(it.qty) : 0);
     }, 0);
-    var pay = site.payments && site.payments.cardToCard || {};
-    var ship = Number(pay.shippingFee) || 0;
+    /* v41 — هزینهٔ پست بر اساسِ استان/شهرِ انتخابی (نرخِ پنلِ مدیر).
+       اگر هنوز استان انتخاب نشده باشد، جایِ عدد «پس از انتخابِ استان» می‌آید. */
+    var ship = shipFor(selProv, selCity, itemsTotal);
+    var shipTxt = (!selProv && shipCfg()) ? 'پس از انتخابِ استان'
+      : (ship ? R.faPrice(ship) + ' تومان' : 'رایگان');
+    var rates = shipCfg();
+    var freeHint = (rates && rates.freeAbove)
+      ? ' خریدِ بالایِ ' + R.faPrice(Number(rates.freeAbove)) + ' تومان، ارسالِ رایگان دارد.'
+      : '';
 
     box.innerHTML =
       '<div class="panel-card">' +
         '<h3>' + R.icon('bag') + ' سبدِ تو</h3>' +
         '<div class="cart-lines">' + (rows || '<p class="hint">محصولی در سبد نیست.</p>') + '</div>' +
         '<div class="sum-row"><span>جمعِ کالاها</span><b>' + R.faPrice(itemsTotal) + ' تومان</b></div>' +
-        '<div class="sum-row"><span>هزینهٔ ارسال</span><b>' + (ship ? R.faPrice(ship) + ' تومان' : 'رایگان') + '</b></div>' +
-        '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).</p>' +
+        '<div class="sum-row"><span>هزینهٔ ارسال</span><b id="shipVal">' + shipTxt + '</b></div>' +
+        '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).' + freeHint + '</p>' +
       '</div>' +
       '<div class="panel-card">' +
         '<h3>' + R.icon('pen') + ' اطلاعاتِ ارسال</h3>' +
@@ -81,6 +88,41 @@
 
   /* ---------- استان و شهر (انتخابِ زنجیره‌ای با جست‌وجو) ---------- */
   var selProv = '', selCity = '';
+
+  /* ---------- هزینهٔ پست (v41): نرخِ استان/شهر از site.shippingRates ----------
+     نرخ‌ها را مدیر در پنل (تبِ سایت) می‌گذارد؛ همین محاسبه در سرورِ Worker
+     هم هست و مبلغِ نهاییِ سفارش را سرور می‌نویسد — این‌جا فقط تخمینِ زنده
+     است تا مشتری پیش از ثبت، هزینه را ببیند. شهر اگر نرخِ خودش داشته باشد
+     بر استان مقدم است؛ سقفِ رایگان بالاتر از همه. */
+  function shipCfg() {
+    return (site && site.shippingRates && site.shippingRates.enabled) ? site.shippingRates : null;
+  }
+  function shipFor(prov, city, itemsTotal) {
+    var pay = (site.payments && site.payments.cardToCard) || {};
+    var flat = Number(pay.shippingFee) || 0;
+    var r = shipCfg();
+    if (!r) return flat;
+    if (r.freeAbove && itemsTotal >= Number(r.freeAbove)) return 0;
+    var p = normFa(prov), c = normFa(city);
+    if (c && r.byCity) {
+      for (var k in r.byCity) { if (normFa(k) === c) return Number(r.byCity[k]) || 0; }
+    }
+    if (p && r.byProvince) {
+      for (var k2 in r.byProvince) { if (normFa(k2) === p) return Number(r.byProvince[k2]) || 0; }
+    }
+    if (r.default !== undefined && r.default !== null && r.default !== '') return Number(r.default) || 0;
+    return flat;
+  }
+  function updateShip() {
+    var el = document.getElementById('shipVal');
+    if (!el) return;
+    var itemsTotal = Cart.items().reduce(function (s, it) {
+      var p = products.filter(function (x) { return x.id === it.id; })[0];
+      return s + (p ? Number(p.price) * Number(it.qty) : 0);
+    }, 0);
+    var ship = shipFor(selProv, selCity, itemsTotal);
+    el.textContent = ship ? R.faPrice(ship) + ' تومان' : 'رایگان';
+  }
 
   function normFa(s) {
     return String(s || '')
@@ -137,13 +179,14 @@
       selProv = o.label; selCity = '';
       prov.value = selProv; city.value = ''; city.disabled = false;
       city.placeholder = 'بنویس یا از فهرست انتخاب کن';
+      updateShip();
       city.focus();
     });
 
     geoCombo('f-city', 'dd-city', function () {
       var p = (window.NinaGeo.provinces || []).filter(function (x) { return x.name === selProv; })[0];
       return p ? p.cities.map(function (c) { return { label: c }; }) : [];
-    }, function (o) { selCity = o.label; });
+    }, function (o) { selCity = o.label; updateShip(); });
   }
 
   function bindCartActions() {
@@ -218,8 +261,8 @@
        اگر سرور در دسترس نبود، هیچ سفارشی گم نمی‌شود. */
     function localOrder() {
       var code = Pay.newCode();
-      var pr = Pay.pricing(lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0),
-                          pay.shippingFee, code);
+      var itemsTotal = lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0);
+      var pr = Pay.pricing(itemsTotal, shipFor(prov, city, itemsTotal), code);
       finish({
         v: 1, code: code, created: Date.now(),
         expiresAt: Date.now() + hours * 3600 * 1000,

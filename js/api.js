@@ -140,6 +140,26 @@
     /* انتشارِ محتوا در D1 (مسیرِ زنده)؛ گیت‌هاب مسیرِ بک‌آپ می‌ماند */
     adminPutContent: function (token, key, data) {
       return request('PUT', '/api/admin/content/' + encodeURIComponent(key), { data: data }, token);
+    },
+
+    /* ---------- وب‌پوشِ مدیران (v41) ---------- */
+    /* کلیدِ عمومیِ VAPID (عمومی است، بدونِ توکن) */
+    pushKey: function () {
+      return request('GET', '/api/push/key');
+    },
+    /* ثبتِ اشتراکِ مرورگرِ مدیر */
+    adminPushSubscribe: function (token, sub) {
+      return request('POST', '/api/admin/push/subscribe', sub, token);
+    },
+    adminPushUnsubscribe: function (token, endpoint) {
+      return request('POST', '/api/admin/push/unsubscribe', { endpoint: endpoint }, token);
+    },
+    adminPushList: function (token) {
+      return request('GET', '/api/admin/push/list', null, token);
+    },
+    /* اعلانِ آزمایشی به همهٔ مدیران */
+    adminPushTest: function (token) {
+      return request('POST', '/api/admin/push/test', {}, token);
     }
   };
 })();
