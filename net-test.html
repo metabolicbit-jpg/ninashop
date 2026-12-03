@@ -23,7 +23,7 @@
 <body>
 <div class="wrap">
   <h1>سنجشِ شبکه (برایِ گزارشِ کندی)</h1>
-  <p class="hint">این صفحه فقط برایِ پیدا کردنِ محلِ کندی است و به سایتِ اصلی کاری ندارد. دکمه را بزن؛ چند درخواستِ پشت‌سرهم (سه درخواستِ API، یک فایلِ استاتیک برایِ مقایسه، و زیردامنهٔ api) می‌رود و زمانِ هر مرحله (یافتنِ آدرس، برقراریِ اتصال، دست‌دادنِ امن، انتظار برای جواب) و نوعِ شکست را نشان می‌دهد. عددی که می‌بینی را برایِ دستیار بفرست.</p>
+  <p class="hint">این صفحه فقط برایِ پیدا کردنِ محلِ کندی است و به سایتِ اصلی کاری ندارد. دکمه را بزن؛ چند درخواستِ پشت‌سرهم (سه درخواستِ API، یک فایلِ استاتیک برایِ مقایسه، یک فایلِ بزرگ برایِ سنجشِ سرعتِ انتقالِ بدنه، یک صفحهٔ بدونِ پسوند برایِ بررسیِ ریدایرکت، و زیردامنهٔ api) می‌رود و زمانِ هر مرحله (یافتنِ آدرس، برقراریِ اتصال، دست‌دادنِ امن، انتظار برای جواب، دانلودِ بدنه) و نوعِ شکست را نشان می‌دهد. عددی که می‌بینی را برایِ دستیار بفرست.</p>
   <button id="go">شروعِ سنجش</button>
   <div id="out"></div>
 </div>
@@ -94,18 +94,18 @@
   }
 
   function table(rows) {
-    var head = '<tr><th>درخواست</th><th>DNS</th><th>اتصال</th><th>دست‌دادن</th><th>انتظارِ جواب</th><th>کل</th><th>پروتکل</th></tr>';
+    var head = '<tr><th>درخواست</th><th>DNS</th><th>اتصال</th><th>دست‌دادن</th><th>انتظارِ جواب</th><th>دانلود</th><th>کل</th><th>پروتکل</th></tr>';
     var body = rows.map(function (r) {
       if (!r.ok) {
         var why = r.kind === 'timeout'
           ? 'شکست — مهلتِ ۱۵ ثانیه پر شد (کندیِ شدید)'
           : 'شکستِ فوری پسِ از ' + fmt(r.ms) + ' (اتصال رد/ریست شد)';
-        return '<tr><td class="name">' + r.label + '</td><td colspan="6" class="bad">' + why + '</td></tr>';
+        return '<tr><td class="name">' + r.label + '</td><td colspan="7" class="bad">' + why + '</td></tr>';
       }
       var p = r.ph;
       function c(v) { return '<td class="' + cls(v) + '">' + fmt(v) + '</td>'; }
       return '<tr><td class="name">' + r.label + '</td>' +
-        c(p ? p.dns : null) + c(p ? p.tcp : null) + c(p ? p.tls : null) + c(p ? p.wait : null) +
+        c(p ? p.dns : null) + c(p ? p.tcp : null) + c(p ? p.tls : null) + c(p ? p.wait : null) + c(p ? p.dl : null) +
         '<td class="' + cls(p ? p.total : r.ms) + '"><b>' + fmt(p ? p.total : r.ms) + '</b></td>' +
         '<td>' + (p ? p.proto : '—') + '</td></tr>';
     }).join('');
@@ -134,6 +134,10 @@
     if (staticOk && apiOk === 0) notes.push('فایلِ استاتیک رد شد ولی <b>همهٔ درخواست‌هایِ API بسته‌اند</b>: مشکلِ مسیرِ API از این اپراتور است، نه کلِ سایت و نه سرورِ استاتیک.');
     if (apiOk > 0 && apiOk < apiAll) notes.push('بعضی درخواست‌هایِ API رد شدند و بعضی نه: مسیرِ API <b>ناپایدار</b> است (گلوگاهِ اپراتور).');
     if (apiOk === 0 && apiFailKinds.indexOf('reset') !== -1) notes.push('شکستِ API «فوری» بوده (اتصال رد/ریست شده)، نه کندی: اتصالِ درخواست‌هایِ API در میانهٔ راه بسته می‌شود.');
+    /* v37: سنجشِ سرعتِ انتقالِ بدنه و مسیرِ بدونِ ریدایرکت */
+    var bodyRow = ok.filter(function (r) { return r.tag === 'body'; })[0];
+    if (bodyRow && bodyRow.ph && bodyRow.ph.dl > 2000) notes.push('دانلودِ بدنهٔ فایل (' + fmt(bodyRow.ph.dl) + ') کند است: گلوگاه، <b>انتقالِ داده</b> روی مسیرِ اپراتور است، نه سرور و نه اتصال.');
+    if (ok.some(function (r) { return r.tag === 'ext'; })) notes.push('آدرسِ بدونِ پسوند هم جواب داد: صفحات می‌توانند بدونِ ریدایرکتِ اضافه بار شوند (تغییرِ v37).');
     if (subOk) notes.push('زیردامنهٔ api.banooi.ir هم جواب داد: مسیرِ جایگزینِ API باز است.');
     if (!notes.length) notes.push('همه‌چیز سریع است؛ مشکلِ کندی در همین لحظه دیده نشد.');
     return '<div class="note">' + notes.join('<br>') + '</div>';
@@ -156,6 +160,8 @@
       ['/api/content/all', 'درخواستِ ۲ — /api/content/all (اتصالِ استفاده‌شده)', 'api'],
       ['/api/health', 'درخواستِ ۳ — /api/health (اتصالِ استفاده‌شده)', 'api'],
       ['/manifest.webmanifest', 'فایلِ استاتیک — مقایسه', 'static'],
+      ['/assets/fonts/Vazirmatn-var.woff2', 'فایلِ بزرگ — سرعتِ انتقالِ بدنه', 'body'],
+      ['/wishlist', 'صفحهٔ بدونِ پسوند — بدونِ ریدایرکت', 'ext'],
       ['https://api.banooi.ir/api/health', 'زیردامنه — api.banooi.ir', 'sub']
     ];
     var seq = Promise.resolve();

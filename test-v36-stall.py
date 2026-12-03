@@ -1,7 +1,8 @@
-# تستِ v36: فچِ معلقِ همیشگی نباید نصبِ سرویس‌ورکر را بلاک کند.
+# تستِ v37: فچِ معلقِ همیشگی نباید نصبِ سرویس‌ورکر را بلاک کند.
 # سناریو: سرور یک فایل از CORE را برایِ همیشه بی‌جواب نگه می‌دارد (شبیهِ
-# اینترنتِ همراهِ اول). سرویس‌ورکرِ جدید باید با مهلتِ ۱۰ ثانیه‌ایِ فچ‌ها
-# باز هم نصب و فعال شود؛ در v35 نصب هرگز تمام نمی‌شد و کشِ آلودهٔ قدیمی
+# اینترنتِ همراهِ اول). سرویس‌ورکرِ جدید باید با مهلتِ ۲۰ ثانیه‌ایِ فچ‌ها
+# باز هم نصب و فعال شود (تلاشِ دوبارهٔ نصب حذف شده؛ جامانده را fillGaps
+# ترمیم می‌کند). در v35 نصب هرگز تمام نمی‌شد و کشِ آلودهٔ قدیمی
 # سرِ جایش می‌ماند (ERR_FAILED فوری در علاقه‌مندی/حساب/محصول).
 import subprocess, time, sys
 from http.server import HTTPServer, SimpleHTTPRequestHandler
@@ -47,22 +48,22 @@ try:
 
         page.goto('http://127.0.0.1:8975/index.html')
         t0 = time.time()
-        # حداکثر ۲۵ ثانیه صبر: نصب باید با مهلتِ فچ‌ها تمام و فعال شود
+        # حداکثر ۴۰ ثانیه صبر: فچِ معلق در ثانیهٔ ۲۰ قطع می‌شود و نصب تمام می‌شود
         activated = page.evaluate("""(async function () {
-          for (var t = 0; t < 100; t++) {
+          for (var t = 0; t < 160; t++) {
             var r = await navigator.serviceWorker.getRegistration();
             if (r && r.active && r.active.scriptURL.indexOf('sw.js') !== -1) {
               var ks = await caches.keys();
-              if (ks.some(function (k) { return k.indexOf('nina_v36') === 0; })) return true;
+              if (ks.some(function (k) { return k.indexOf('nina_v37') === 0; })) return true;
             }
             await new Promise(function (res) { setTimeout(res, 250); });
           }
           return false;
         })()""")
         dt = time.time() - t0
-        check('با یک فچِ معلقِ همیشگی، سرویس‌ورکرِ جدید باز هم فعال شد (nina_v36)', activated,
+        check('با یک فچِ معلقِ همیشگی، سرویس‌ورکرِ جدید باز هم فعال شد (nina_v37)', activated,
               'زمان: ' + str(round(dt)) + 's')
-        check('فعال‌سازی در زمانِ منطقی (زیرِ ۲۵ ثانیه) انجام شد', activated and dt < 25, str(round(dt)) + 's')
+        check('فعال‌سازی در زمانِ منطقی (زیرِ ۳۰ ثانیه) انجام شد', activated and dt < 30, str(round(dt)) + 's')
 
         # کنترل‌کننده باید همان سرویس‌ورکرِ جدید باشد
         has_ctrl = page.evaluate("!!(navigator.serviceWorker.controller)")

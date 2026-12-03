@@ -1,10 +1,12 @@
-# تستِ v35: ریشهٔ «اتصال برقرار نشد» در صفحهٔ علاقه‌مندی و حساب.
+# تستِ v35/v37: ریشهٔ «اتصال برقرار نشد» در صفحهٔ علاقه‌مندی و حساب.
 # کلودفلر پیجز .html را به نسخهٔ بدونِ پسوند ریدایرکت می‌کند؛ نصبِ قدیمیِ
 # سرویس‌ورکر جوابِ ریدایرکت‌شده را ذخیره می‌کرد و مرورگر برایِ ناوبری
 # net::ERR_FAILED می‌داد. شبیه‌سازِ server.mjs (پورت ۸۸۹۹) همان ریدایرکتِ
 # ۳۰۸ را برای .html می‌سازد؛ پس رفتارِ واقعیِ کلودفلر اینجا بازتولید می‌شود.
 # سناریوها:
 #   ۱) نصب با putCore → جوابِ ذخیره‌شدهٔ wishlist.html «تمیز» است (redirected=false)
+#   ۱ب) v37: آن جواب مستقیم از آدرسِ بدونِ پسوند گرفته شده (url بدونِ .html)
+#       یعنی ریدایرکتِ اضافه در نصب حذف شده است
 #   ۲) آفلاین: ناوبری به wishlist.html از کش رندر می‌شود، نه صفحهٔ «تلاش دوباره»
 #   ۳) fillGaps: حذفِ عمدیِ account.html از کش → باز شدنِ صفحه (پیام FILL_GAPS)
 #      → فایل جامانده بی‌صدا ترمیم می‌شود → آفلاین دوباره کار می‌کند
@@ -54,10 +56,15 @@ try:
           function newestCache() { return ks[ks.length - 1]; }
           var c = await caches.open(newestCache());
           var hit = await c.match('wishlist.html');
-          return hit ? { redirected: hit.redirected, status: hit.status } : null;
+          return hit ? { redirected: hit.redirected, status: hit.status, url: hit.url } : null;
         })()""")
         check('جوابِ ذخیره‌شدهٔ wishlist.html ریدایرکت‌شده نیست (redirected=false)',
               redir and redir['redirected'] == False, str(redir))
+
+        # ۱ب) v37: جواب باید مستقیم از آدرسِ بدونِ پسوند آمده باشد (نه با ریدایرکت)
+        u = (redir or {}).get('url') or ''
+        check('v37: جواب از آدرسِ بدونِ پسوند گرفته شده (ریدایرکتِ اضافه حذف شد)',
+              ('/wishlist' in u) and ('.html' not in u), u)
 
         # ۲) آفلاین: ناوبری به wishlist.html باید از کش رندر شود
         ctx.set_offline(True)
