@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>سنجشِ شبکه — بانویی</title>
+  <style>
+    body{font-family:Vazirmatn,Tahoma,sans-serif;background:#fdeff3;color:#8e3a52;margin:0;padding:16px}
+    .wrap{max-width:420px;margin:0 auto}
+    h1{font-size:1.05rem;margin:8px 0}
+    p.hint{font-size:.8rem;color:#a06a7e;line-height:1.9;margin:0 0 14px}
+    button{background:#e56a92;color:#fff;border:0;border-radius:12px;padding:12px 28px;font:inherit;font-weight:700;cursor:pointer;width:100%}
+    button:disabled{opacity:.5}
+    table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;margin:14px 0;font-size:.75rem;box-shadow:0 4px 18px rgba(229,106,146,.12)}
+    th,td{padding:7px 6px;text-align:center;border-bottom:1px solid #f6dde5}
+    th{background:#fbe3eb;color:#8e3a52;font-weight:700}
+    td.name{text-align:right;font-weight:700}
+    .good{color:#2e7d32}.bad{color:#c62828}.mid{color:#ef6c00}
+    .note{font-size:.78rem;color:#a06a7e;line-height:1.9;background:#fff;border-radius:12px;padding:12px 14px;margin-top:6px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>سنجشِ شبکه (برایِ گزارشِ کندی)</h1>
+  <p class="hint">این صفحه فقط برایِ پیدا کردنِ محلِ کندی است و به سایتِ اصلی کاری ندارد. دکمه را بزن؛ سه بار پشت‌سرهم به سرور درخواست می‌رود و زمانِ هر مرحله (یافتنِ آدرس، برقراریِ اتصال، دست‌دادنِ امن، انتظار برای جواب) را نشان می‌دهد. عددی که می‌بینی را برایِ دستیار بفرست.</p>
+  <button id="go">شروعِ سنجش</button>
+  <div id="out"></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var btn = document.getElementById('go');
+  var out = document.getElementById('out');
+
+  function fmt(ms) {
+    if (ms === null || ms === undefined || isNaN(ms)) return '—';
+    return ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : Math.round(ms) + ' ms';
+  }
+  function cls(ms) { return ms === null ? '' : (ms > 1000 ? 'bad' : ms > 300 ? 'mid' : 'good'); }
+
+  /* فازهایِ یک درخواستِ هم‌مبدأ از Resource Timing (همه‌اش برایِ هم‌مبدأ قابلِ دیدن است) */
+  function phases(entry) {
+    var d = entry.domainLookupEnd - entry.domainLookupStart;      /* DNS */
+    var t = entry.connectEnd - entry.connectStart;                 /* TCP */
+    var s = entry.connectEnd - entry.secureConnectionStart;        /* TLS */
+    var w = entry.responseStart - entry.requestStart;              /* انتظارِ جواب (TTFB) */
+    var dl = entry.responseEnd - entry.responseStart;              /* دانلود */
+    return { dns: d, tcp: t, tls: s, wait: w, dl: dl, total: entry.duration, proto: entry.nextHopProtocol || '—' };
+  }
+
+  function runOnce(label, url, n) {
+    var full = url + '?t=' + Date.now() + '-' + n;
+    return fetch(full, { cache: 'no-store' }).then(function () {
+      var entries = performance.getEntriesByName(full);
+      if (!entries.length) {
+        var all = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(url) === 0; });
+        entries = all;
+      }
+      var e = entries[entries.length - 1];
+      return { label: label, ph: e ? phases(e) : null };
+    }).catch(function () { return { label: label, ph: null, failed: true }; });
+  }
+
+  function table(rows) {
+    var head = '<tr><th>درخواست</th><th>DNS</th><th>اتصال</th><th>دست‌دادن</th><th>انتظارِ جواب</th><th>کل</th><th>پروتکل</th></tr>';
+    var body = rows.map(function (r) {
+      if (!r.ph) return '<tr><td class="name">' + r.label + '</td><td colspan="6" class="bad">شکست — جوابی نرسید</td></tr>';
+      var p = r.ph;
+      function c(v) { return '<td class="' + cls(v) + '">' + fmt(v) + '</td>'; }
+      return '<tr><td class="name">' + r.label + '</td>' + c(p.dns) + c(p.tcp) + c(p.tls) + c(p.wait) +
+        '<td class="' + cls(p.total) + '"><b>' + fmt(p.total) + '</b></td><td>' + p.proto + '</td></tr>';
+    }).join('');
+    return '<table>' + head + body + '</table>';
+  }
+
+  function verdict(rows) {
+    var ok = rows.filter(function (r) { return r.ph; });
+    if (!ok.length) return '<div class="note">هیچ درخواستی به سرور نرسید. این یعنی مسیرِ شبکه به کلودفلر در همین لحظه کاملاً بسته است (قطعیِ اپراتور یا فیلترینگِ لحظه‌ای)، نه کندیِ سایت.</div>';
+    var first = ok[0], rest = ok.slice(1);
+    var avgRest = rest.reduce(function (a, r) { return a + r.ph.total; }, 0) / Math.max(rest.length, 1);
+    var setup = first.ph.dns + first.ph.tcp + first.ph.tls;
+    var notes = [];
+    if (first.ph.total > 1500 && avgRest < 600) notes.push('«اولین» درخواست کند و بقیه سریع‌اند: گلوگاه، <b>برقراریِ اتصال</b> است (DNS/اتصال/دست‌دادنِ امن روی مسیرِ اپراتور)، نه خودِ سرور.');
+    if (avgRest > 1000) notes.push('حتی درخواست‌هایِ بعدی هم کندند: گلوگاه، <b>مسیرِ انتقالِ داده</b> (گیت‌ویِ بین‌المللِ اپراتور) است.');
+    if (setup > 800) notes.push('زمانِ برقراریِ اتصال (' + fmt(setup) + ') زیاد است: مسیرِ اپراتور تا لبهٔ کلودفلر افت دارد.');
+    if (first.ph.wait > 800) notes.push('انتظار برای جوابِ سرور (' + fmt(first.ph.wait) + ') زیاد است: مسیرِ رفت‌وبرگشتِ درخواست کند است.');
+    if (!notes.length) notes.push('همه‌چیز سریع است؛ مشکلِ کندی در همین لحظه دیده نشد.');
+    return '<div class="note">' + notes.join('<br>') + '</div>';
+  }
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    btn.textContent = 'در حالِ سنجش…';
+    out.innerHTML = '';
+    var nav = performance.getEntriesByType('navigation')[0];
+    var navRow = nav ? [{ label: 'باز شدنِ همین صفحه', ph: {
+      dns: nav.domainLookupEnd - nav.domainLookupStart,
+      tcp: nav.connectEnd - nav.connectStart,
+      tls: nav.connectEnd - nav.secureConnectionStart,
+      wait: nav.responseStart - nav.requestStart,
+      dl: nav.responseEnd - nav.responseStart,
+      total: nav.duration, proto: nav.nextHopProtocol || '—' } }] : [];
+    var urls = ['/api/health', '/api/content/all', '/api/health'];
+    var seq = Promise.resolve();
+    var rows = navRow.slice();
+    urls.forEach(function (u, i) {
+      seq = seq.then(function () {
+        return runOnce(i === 0 ? 'درخواستِ ۱ (اتصالِ تازه)' : 'درخواستِ ' + (i + 1) + ' (اتصالِ استفاده‌شده)', u, i);
+      }).then(function (r) { rows.push(r); });
+    });
+    seq.then(function () {
+      out.innerHTML = table(rows) + verdict(rows);
+      btn.disabled = false;
+      btn.textContent = 'سنجشِ دوباره';
+    });
+  });
+})();
+</script>
+</body>
+</html>
