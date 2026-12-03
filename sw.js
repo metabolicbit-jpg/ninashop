@@ -11,12 +11,15 @@
    - اگر شبکه دیر جواب داد، اول همان صفحه از کش پیدا می‌شود
      (حتی بدونِ پارامترِ آدرس)؛ صفحهٔ اصلی فقط آخرین پناه است
    ============================================================ */
-var CACHE = 'nina_v33'; /* v33: «اول حافظه» برایِ بازدیدکنندهٔ بازگشتی — صفحه، کد و
-   دادهٔ کش‌شده همان لحظه از حافظهٔ گوشی جواب می‌گیرند و نسخهٔ تازه بی‌صدا در
-   پس‌زمینه می‌آید؛ رویِ اینترنتِ کندِ همراه اول بازدیدِ دوم به بعد دیگر منتظرِ
-   شبکه نمی‌ماند. بارِ اول مثلِ قبل: شبکه با مهلت، بعد کش، بعد صفحهٔ «تلاش
-   دوباره». سفارش، ورود، پنل و هر درخواستِ شخصی یا نوشتنی هرگز کش نمی‌شود.
-   net-test.html هم در CORE است تا صفحهٔ سنجشِ شبکه همیشه در دسترس باشد */
+var CACHE = 'nina_v35'; /* v35: ریشهٔ «اتصال برقرار نشد» در صفحهٔ علاقه‌مندی و حساب
+   پیدا و بسته شد: کلودفلر پیجز آدرس‌هایِ .html را به نسخهٔ بدونِ پسوند ریدایرکت
+   می‌کند (wishlist.html ← wishlist) و نصبِ سرویس‌ورکر جوابِ ریدایرکت‌شده را در
+   حافظه ذخیره می‌کرد؛ حافظه پیدایش می‌کند اما مرورگر جوابِ ریدایرکت‌شده را برایِ
+   ناوبری قبول نمی‌کند و net::ERR_FAILED می‌دهد — صفحه در حافظه «هست» ولی
+   بی‌استفاده. حالا نصب آدرسِ نهایی را خودش می‌گیرد و نسخهٔ تمیز ذخیره می‌شود
+   (putCore) و فایل‌هایِ جامانده با هر باز شدنِ صفحه بی‌صدا ترمیم می‌شوند (fillGaps).
+   بقیهٔ v33 سرِ جای خودش است: «اول حافظه» برایِ بازدیدکنندهٔ بازگشتی، به‌روزرسانیِ
+   بی‌صدایِ پس‌زمینه، سفارش و ورود و پنل هرگز کش نمی‌شوند */
 var CORE = [
   './',
   'index.html',
@@ -70,15 +73,60 @@ var OFFLINE_HTML = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset
   '<p>این صفحه هنوز در حافظهٔ گوشی ذخیره نشده و اینترنت به سایت نمی‌رسد.<br>دکمهٔ زیر را بزن تا دوباره تلاش شود.</p>' +
   '<button onclick="location.reload()">تلاش دوباره</button></div></body></html>';
 
+/* v35 — ذخیرهٔ امنِ CORE: هر آدرس با fetchِ معمولی گرفته می‌شود (ریدایرکت دنبال
+   می‌شود) و اگر جواب ریدایرکت‌شده بود، آدرسِ نهایی یک بارِ دیگر گرفته می‌شود تا
+   جوابِ «تمیز» (بدونِ ریدایرکت) زیرِ همان آدرسِ اصلی ذخیره شود. cache.add جوابِ
+   ریدایرکت‌شده را زیرِ آدرسِ اصلی می‌گذاشت و مرورگر برایِ ناوبری قبولش نمی‌کرد */
+function putCore(c, u) {
+  return fetch(u).then(function (res) {
+    if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 0));
+    if (!res.redirected) return c.put(u, res);
+    /* ریدایرکت‌شده: آدرسِ نهایی را مستقیم می‌گیریم تا جوابِ تمیز ذخیره شود */
+    return fetch(res.url).then(function (r2) {
+      if (r2 && r2.ok && !r2.redirected) return c.put(u, r2);
+      return c.put(u, res);   /* آخرین راه: حداقل محتوا در حافظه هست */
+    });
+  });
+}
+
+/* v35 — ترمیمِ خودکار: فایل‌هایِ جامانده از CORE بی‌صدا دانلود و ذخیره می‌شوند؛
+   حتی اگر نصبِ اول روی اینترنتِ بد ناقص بماند، دفعه‌های بعد خودش کامل می‌شود.
+   اول فقط نگاهِ ارزان به حافظه می‌کنیم؛ اگر همه سرِ جای‌شان بودند هیچ شبکه‌ای
+   درگیر نمی‌شود و نگهبانِ ۳ دقیقه هم فقط وقتی به کار می‌آید که واقعاً چیزی
+   برایِ گرفتن هست (تست: اگر نگهبان پیش از نگاه بسته باشد، ترمیمِ بعد از
+   باز شدنِ صفحه تا ۳ دقیقه بلاک می‌شد) */
+var repairUntil = 0;
+function fillGaps() {
+  return caches.open(CACHE).then(function (c) {
+    return Promise.all(CORE.map(function (u) {
+      return c.match(u).then(function (hit) { return hit ? null : u; });
+    })).then(function (missing) {
+      var gaps = missing.filter(function (u) { return u; });
+      if (!gaps.length) return;   /* همهٔ CORE در حافظه است: هیچ کاری نکن */
+      var now = Date.now();
+      if (now < repairUntil) return;   /* نگهبان: حداکثر هر ۳ دقیقه یک دورِ شبکه */
+      repairUntil = now + 3 * 60 * 1000;
+      return Promise.all(gaps.map(function (u) {
+        return putCore(c, u).then(function () { return true; })
+          .catch(function () { return false; });
+      })).then(function (res) {
+        /* پایانِ دور: نگهبان آزاد می‌شود؛ اگر چیزی جامانده ماند، تلاشِ بعدی
+           (باز شدنِ بعدیِ صفحه) بلافاصله انجام می‌شود */
+        repairUntil = 0;
+      });
+    });
+  }).catch(function () { repairUntil = 0; });
+}
+
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
       /* رویِ اینترنتِ ناپایدار (مثلِ همراه اول) ممکن است چند فایل در بارِ اول
-         دانلود نشوند و صفحه‌هایشان بعداً ERR_FAILED بدهد؛ هر فایلِ شکست‌خورده
-         یک بارِ دیگر تلاش می‌شود */
+         دانلود نشوند؛ هر فایلِ شکست‌خورده یک بارِ دیگر تلاش می‌شود و باگِ
+         جامانده‌ها را fillGaps بعد از هر باز شدنِ صفحه می‌بندد */
       return Promise.all(CORE.map(function (u) {
-        return c.add(u).catch(function () {
-          return c.add(u).catch(function () {});
+        return putCore(c, u).catch(function () {
+          return putCore(c, u).catch(function () {});
         });
       }));
     }).then(function () { return self.skipWaiting(); })
@@ -91,7 +139,13 @@ self.addEventListener('activate', function (e) {
       return Promise.all(keys.filter(function (k) { return k !== CACHE; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
+      .then(function () { return fillGaps(); })
   );
+});
+
+/* هر صفحه بعد از باز شدن این پیام را می‌فرستد تا جامانده‌ها ترمیم شوند */
+self.addEventListener('message', function (e) {
+  if (e.data === 'FILL_GAPS') fillGaps();
 });
 
 self.addEventListener('fetch', function (e) {

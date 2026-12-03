@@ -451,6 +451,12 @@
   function initChrome() {
     bindMobileMenu();
     fillMnavCats();
+    /* v35 — ترمیمِ حافظهٔ سرویس‌ورکر: هر باز شدنِ صفحه به سرویس‌ورکر پیام
+       می‌دهد فایل‌هایِ جاماندهٔ CORE را بی‌صدا دانلود و ذخیره کند؛ اگر نصبِ
+       اول روی اینترنتِ بد ناقص مانده باشد، دفعه‌های بعد خودش کامل می‌شود */
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage('FILL_GAPS');
+    }
     /* قلبِ علاقه‌مندی: یک‌جا برایِ همهٔ صفحه‌ها (کارت‌ها، صفحهٔ محصول، علاقه‌مندی‌ها).
        قبلاً در app.js بود که در همهٔ صفحه‌ها لود نمی‌شود و قلبِ صفحهٔ محصول
        بی‌پاسخ می‌ماند. */

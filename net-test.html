@@ -51,7 +51,12 @@
 
   function runOnce(label, url, n) {
     var full = url + '?t=' + Date.now() + '-' + n;
-    return fetch(full, { cache: 'no-store' }).then(function () {
+    /* مهلتِ ۱۵ ثانیه: رویِ اینترنتِ اپراتورها درخواستِ بی‌مهلت تا بی‌نهایت
+       معلق می‌ماند و صفحه برایِ همیشه رویِ «در حالِ سنجش» می‌ماند */
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+    return fetch(full, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then(function () {
+      if (timer) clearTimeout(timer);
       var entries = performance.getEntriesByName(full);
       if (!entries.length) {
         var all = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(url) === 0; });
@@ -59,7 +64,10 @@
       }
       var e = entries[entries.length - 1];
       return { label: label, ph: e ? phases(e) : null };
-    }).catch(function () { return { label: label, ph: null, failed: true }; });
+    }).catch(function () {
+      if (timer) clearTimeout(timer);
+      return { label: label, ph: null, failed: true };
+    });
   }
 
   function table(rows) {
