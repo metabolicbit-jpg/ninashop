@@ -23,7 +23,7 @@ function mkStmt(sql, args) {
     },
     all: async () => {
       if (sql.includes('FROM content ORDER')) {
-        return { results: Object.keys(contentStore).map(k => ({ key: k, updated_at: contentStore[k].updated_at })) };
+        return { results: Object.keys(contentStore).map(k => ({ key: k, json: contentStore[k].json, updated_at: contentStore[k].updated_at })) };
       }
       if (sql.includes("FROM orders WHERE status IN")) return { results: globalThis.__openOrders || [] };
       if (sql.includes('FROM orders WHERE buyer_email')) return { results: globalThis.__myOrders || [] };
@@ -125,6 +125,22 @@ check('کلیدِ منتشرنشده → 404 (fallback سایت)', r9.status ===
 
 const r10 = await worker.fetch(new Request('https://api.banooi.ir/api/content/nope'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 check('کلیدِ خارج از whitelist → 400', r10.status === 400, String(r10.status));
+
+/* v33: همهٔ محتوایِ عمومی در یک درخواست */
+const rAll = await worker.fetch(new Request('https://api.banooi.ir/api/content/all'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const jAll = await rAll.json();
+check('GET /api/content/all → 200', rAll.status === 200, String(rAll.status));
+check('all شاملِ products منتشرشده است', !!(jAll.content && jAll.content.products && jAll.content.products.data && jAll.content.products.data[0].id === 'p1'), JSON.stringify(jAll).slice(0, 120));
+check('all شاملِ faq منتشرنشده نیست', !(jAll.content && jAll.content.faq), JSON.stringify(jAll).slice(0, 120));
+check('all کلیدِ غیرعمومی (expenses) را برنمی‌گرداند', !(jAll.content && jAll.content.expenses), JSON.stringify(jAll).slice(0, 120));
+const rAllPut = await worker.fetch(new Request('https://api.banooi.ir/api/admin/content/expenses', {
+  method: 'PUT', headers: Object.assign({}, H, { Authorization: 'Bearer test-token' }),
+  body: JSON.stringify({ data: { note: 'x' } })
+}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+check('PUT expenses → 200', rAllPut.status === 200, String(rAllPut.status));
+const rAll2 = await worker.fetch(new Request('https://api.banooi.ir/api/content/all'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+const jAll2 = await rAll2.json();
+check('بعد از انتشارِ expenses هم در all نیست', !(jAll2.content && jAll2.content.expenses), JSON.stringify(jAll2).slice(0, 120));
 
 /* ۷: رسیدِ مشتری (متنِ پیامکِ بانکی) */
 const r11 = await worker.fetch(new Request('https://api.banooi.ir/api/orders/N-XB8NXFA/receipt', {

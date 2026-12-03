@@ -388,6 +388,20 @@ export default {
       }
 
       /* ---------- محتوا (فاز ۲): خواندنِ عمومی؛ ۴۰۴ یعنی هنوز منتشر نشده و سایت به فایلِ ریپو برمی‌گردد ---------- */
+      /* v33: همهٔ محتوایِ عمومیِ منتشرشده در «یک» درخواست. رویِ اینترنتِ کندِ
+         اپراتورها هر رفت‌وبرگشتِ اضافه ۲ تا ۵ ثانیه است؛ صفحهٔ اصلی تا ۶
+         درخواستِ محتوا داشت (site، products، testimonials، ...) که حالا
+         یک درخواستِ واحد جای همه را می‌گیرد. کلیدهایِ منتشرنشده در جواب
+         نیستند و فرانت مستقیم به فایلِ ریپو برمی‌گردد. */
+      if (path === '/api/content/all' && request.method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT key, json, updated_at FROM content ORDER BY key').all();
+        const content = {};
+        (results || []).forEach(function (r) {
+          if (PUBLIC_CONTENT_KEYS.indexOf(r.key) === -1 || r.key === 'orders') return;
+          try { content[r.key] = { updated: r.updated_at, data: JSON.parse(r.json) }; } catch (e) {}
+        });
+        return json({ ok: true, content: content }, 200, origin);
+      }
       const mContent = path.match(/^\/api\/content\/([a-z]+)$/);
       if (mContent && request.method === 'GET') {
         if (PUBLIC_CONTENT_KEYS.indexOf(mContent[1]) === -1) return json({ error: 'کلیدِ محتوا نامعتبر است' }, 400, origin);

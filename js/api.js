@@ -129,6 +129,11 @@
     content: function (key) {
       return request('GET', '/api/content/' + encodeURIComponent(key));
     },
+    /* همهٔ محتوایِ عمومیِ منتشرشده در یک درخواست (v33): رویِ اینترنتِ کند،
+       یک رفت‌وبرگشت جای ۶ رفت‌وبرگشتِ جدا را می‌گیرد */
+    contentAll: function () {
+      return request('GET', '/api/content/all');
+    },
     adminContentList: function (token) {
       return request('GET', '/api/admin/content', null, token);
     },

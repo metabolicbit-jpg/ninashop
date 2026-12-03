@@ -265,14 +265,35 @@
   }
 
   /* خواندنِ JSON: برای محتوایِ منتشرشده اول D1 (API)، بعد فایلِ ریپو (fallback).
-     ۴۰۴ یا قطعیِ API یعنی fallback؛ سایت هرگز به‌خاطرِ D1 نمی‌ایستد. */
+     ۴۰۴ یا قطعیِ API یعنی fallback؛ سایت هرگز به‌خاطرِ D1 نمی‌ایستد.
+     v33: همهٔ کلیدها با «یک» درخواستِ مشترک (/api/content/all) می‌آیند؛
+     رویِ اینترنتِ کندِ اپراتورها هر رفت‌وبرگشتِ اضافه ۲ تا ۵ ثانیه است و
+     صفحه‌ای که ۶ فایلِ محتوا می‌خواهد قبلاً ۶ رفت‌وبرگشتِ جدا داشت. اولین
+     فراخوانِ fetchJSON درخواستِ مشترک را می‌سازد و بقیه از همان جواب
+     خوانده می‌شوند؛ کلیدی که منتشر نشده مستقیم به فایلِ ریپو می‌رود و
+     اگر خودِ درخواستِ مشترک شکست بخورد، مسیرِ قدیمیِ تک‌کلیدی امتحان می‌شود. */
+  var allContentP = null;
+  function allContent() {
+    if (!allContentP && window.NinaAPI && window.NinaAPI.contentAll) {
+      allContentP = withTimeout(window.NinaAPI.contentAll(), 8000)
+        .catch(function () { allContentP = null; return null; });
+    }
+    return allContentP || Promise.resolve(null);
+  }
   function fetchJSON(url) {
     var m = String(url).match(/data\/([a-z]+)\.json(?:\?.*)?$/);
     var p;
     if (m && window.NinaAPI && CONTENT_KEYS.indexOf(m[1]) > -1) {
-      p = withTimeout(window.NinaAPI.content(m[1]), 5000)
-        .then(function (r) { return r.data; })
-        .catch(function () { return fetchJSONFile(url); });
+      p = allContent().then(function (all) {
+        if (all && all.content) {
+          /* جوابِ مشترک آمد: کلیدِ منتشرشده از همان‌جا؛ منتشرنشده مستقیم فایل */
+          return all.content[m[1]] ? all.content[m[1]].data : fetchJSONFile(url);
+        }
+        /* درخواستِ مشترک شکست خورد: مسیرِ قدیمیِ تک‌کلیدی */
+        return withTimeout(window.NinaAPI.content(m[1]), 5000)
+          .then(function (r) { return r.data; })
+          .catch(function () { return fetchJSONFile(url); });
+      });
     } else {
       p = fetchJSONFile(url);
     }
