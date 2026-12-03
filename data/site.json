@@ -7,19 +7,19 @@
     "instagram": "https://instagram.com/nina.shop",
     "telegram": "https://t.me/nina_shop",
     "whatsapp": "https://wa.me/989120000000",
-    "phone": "۰۹۱۳۲۵۲۵۳۶۹"
+    "phone": "۰۹۱۳۰۶۰۳۱۴۲"
   },
   "shipping": "ارسالِ سریع به سراسر ایران، بسته‌بندیِ محرمانه و کاملاً بسته",
   "guarantee": "ضمانتِ بازگشتِ ۷ روزه، بدونِ هیچ سؤالی",
   "payments": {
     "cardToCard": {
       "enabled": true,
-      "cardNumber": "6385698574123236",
-      "cardHolder": "نینا",
-      "bank": "بانک نینا",
-      "expireHours": 6,
-      "shippingFee": 0,
-      "note": "ساعت پاسخگویی 8 تا 9 شب"
+      "cardNumber": "۵۰۲۲۲۹۱۶۲۴۴۵۳۳۸۵",
+      "cardHolder": "آسیه فتحی",
+      "bank": "پاسارگاد",
+      "expireHours": 1,
+      "shippingFee": 200,
+      "note": "ساعت پاسخگویی ۲ ظهر تا ۱۱ شب"
     }
   },
   "banners": [
