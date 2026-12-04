@@ -170,10 +170,20 @@ function shippingCost(cfg, province, city, itemsTotal) {
    پیکربندی در site.postex = { enabled, fromCity, collectionType,
    boxId, weightGrams, lenCm, widCm, heiCm } و با «انتشار» پنل می‌آید. */
 const POSTEX_BASE = 'https://api.postex.ir';
-/* نامِ هدرِ احراز هویت در مستنداتِ پستکس نیامده است؛ سه سبکِ رایج را
-   به ترتیب امتحان می‌کنیم و سبکی که جواب داد در حافظهٔ ایزوله می‌ماند. */
+/* نامِ هدرِ احراز هویت در مستنداتِ پستکس نیامده است (هر ۳۱ مسیرِ سندِ رسمی
+   حتی یک هدر ثبت نکرده)؛ سه سبکِ رایج را به ترتیب امتحان می‌کنیم و
+   سبکی که جواب داد در حافظهٔ ایزوله می‌ماند. */
 let pxAuthStyle = '';
 let pxCityCache = { at: 0, map: null };
+/* v44.1: هر درخواستِ پستکس حداکثر ۶ ثانیه فرصت دارد. قبلاً اگر
+   api.postex.ir به درخواستِ سرورهایِ خارجی (کلودفلر) جواب نمی‌داد،
+   fetch تا ابد معلق می‌ماند: دکمهٔ «آزمایشِ اتصال» برای همیشه روی
+   «در حالِ آزمایش…» می‌ماند و حتی ثبتِ سفارش هم می‌توانست عقب بیفتد. */
+const PX_TIMEOUT_MS = 6000;
+/* مدارشکن: اگر پستکس یک بار جواب نداد، ۶۰ ثانیه اصلاً تلاش نمی‌کنیم تا
+   هیچ خریدی پشتِ یک اتصالِ مرده معطل نماند. آزمایشِ دستیِ پنل مدارشکن
+   را از نو شروع می‌کند. */
+let pxDownUntil = 0;
 
 function pxAuthHeaders(style, token) {
   if (style === 'raw') return { Authorization: token };
@@ -183,19 +193,50 @@ function pxAuthHeaders(style, token) {
 async function postexFetch(env, path, init) {
   const token = env.POSTEX_TOKEN;
   if (!token) return null;
+  if (Date.now() < pxDownUntil) {
+    const e = new Error('پستکس موقتاً در دسترس نیست (۶۰ ثانیهٔ پیش جواب نداد؛ آزمایشِ دکمهٔ پنل از نو تلاش می‌کند)');
+    e.unreachable = true;
+    throw e;
+  }
   const styles = pxAuthStyle ? [pxAuthStyle] : ['bearer', 'raw', 'xkey'];
+  let netFail = null;
+  let lastAuth = 0;
   for (const s of styles) {
     const headers = Object.assign({ 'Content-Type': 'application/json' }, pxAuthHeaders(s, token));
-    const res = await fetch(POSTEX_BASE + path, Object.assign({}, init || {}, { headers: headers }))
-      .catch(() => null);
-    if (!res) return null;                       /* شبکه به پستکس نمی‌رسد */
-    if (res.status === 401 || res.status === 403) continue;   /* سبکِ بعدیِ هدر */
+    const ctrl = new AbortController();
+    let timer = null;
+    /* مسابقه: هر کدام زودتر تمام شد — جوابِ پستکس یا مهلتِ ۶ ثانیه.
+       با سیگنالِ لغو هم همراه است تا درخواستِ واقعی هم رها شود؛ ولی
+       نتیجه به سیگنال وابسته نیست تا در هیچ محیطی معلق نمانیم. */
+    const res = await Promise.race([
+      fetch(POSTEX_BASE + path, Object.assign({}, init || {}, { headers: headers, signal: ctrl.signal })),
+      new Promise(function (resolve) {
+        timer = setTimeout(function () { ctrl.abort(); resolve(null); }, PX_TIMEOUT_MS);
+      })
+    ]).then(function (r) { return r; }, function (e) { netFail = e; return null; });
+    if (timer) clearTimeout(timer);
+    /* جوابِ خالی (شبکه) یا بی‌پاسخی تا مهلت (احتمالاً پستکس به سرورهایِ
+       خارجیِ کلودفلر جواب نمی‌دهد): ربطی به سبکِ هدر ندارد، پس امتحانِ
+       سبک‌هایِ دیگر بی‌فایده است */
+    if (!res) break;
+    if (res.status === 401 || res.status === 403) { lastAuth = res.status; continue; }   /* سبکِ بعدیِ هدر */
     if (!res.ok) { const e = new Error('پستکس: HTTP ' + res.status); e.status = res.status; throw e; }
     pxAuthStyle = s;
+    pxDownUntil = 0;
     const text = await res.text();
     try { return JSON.parse(text); } catch (e) { return null; }
   }
-  const e2 = new Error('پستکس: هدرِ احراز هویت پذیرفته نشد'); e2.status = 401;
+  pxDownUntil = Date.now() + 60000;
+  if (netFail || !lastAuth) {
+    /* هیچ جوابِ HTTPای نرسید (شبکه/مهلت): مدارشکن باز می‌شود و خطا با
+       پیامِ صادقانه بالا می‌رود؛ همهٔ فراخوان‌ها (نرخِ خرید، آزمایشِ پنل)
+       که try/catch دارند به نرخ‌نامهٔ پنل برمی‌گردند — ولی دیگر معلق نمی‌مانیم */
+    const e = new Error('پستکس بی‌پاسخ ماند (مهلتِ ' + Math.round(PX_TIMEOUT_MS / 1000) + ' ثانیه گذشت) — احتمالاً api.postex.ir به سرورهایِ خارجیِ کلودفلر جواب نمی‌دهد');
+    e.unreachable = true;
+    throw e;
+  }
+  const e2 = new Error('پستکس: هدرِ احراز هویت پذیرفته نشد (هر سه سبک امتحان شد؛ آخرین پاسخ: HTTP ' + lastAuth + ') — توکن را در پنلِ پستکس و Secret کلودفلر چک کن');
+  e2.status = 401;
   throw e2;
 }
 /* فهرستِ شهرهایِ پستکس (کدِ هر شهر برایِ درخواستِ نرخ). جوابِ سرویس
@@ -799,9 +840,22 @@ export default {
         }
         if (path === '/api/admin/postex/test' && request.method === 'POST') {
           if (!env.POSTEX_TOKEN) return json({ ok: false, error: 'توکنِ پستکس در Cloudflare ثبت نشده است (Secret با نامِ POSTEX_TOKEN)' }, 200, origin);
+          pxDownUntil = 0;   /* آزمایشِ دستی همیشه از نو تلاش می‌کند، حتی وقتی مدارشکن باز است */
           try {
-            const provs = await postexFetch(env, '/api/v1/locality/provinces');
-            const boxes = await postexFetch(env, '/api/v1/common/boxes');
+            /* دو درخواستِ موازی: بدترین حالت ~۶ ثانیه است و از مهلتِ ۱۰ ثانیه‌ایِ
+               مرورگرِ پنل کمتر می‌ماند — قبلاً درخواستِ معلق، دکمه را برای همیشه
+               روی «در حالِ آزمایش…» نگه می‌داشت */
+            const rs = await Promise.allSettled([
+              postexFetch(env, '/api/v1/locality/provinces'),
+              postexFetch(env, '/api/v1/common/boxes')
+            ]);
+            const provs = rs[0].status === 'fulfilled' ? rs[0].value : null;
+            const boxes = rs[1].status === 'fulfilled' ? rs[1].value : null;
+            const bad = rs.find(function (r) { return r.status === 'rejected'; });
+            if (!provs && !boxes) {
+              const e = bad && bad.reason;
+              return json({ ok: false, error: 'پستکس جواب نداد: ' + (e && e.message ? e.message : 'خطا') }, 200, origin);
+            }
             const pArr = Array.isArray(provs) ? provs : (provs && (provs.data || provs.result || provs.provinces)) || [];
             const bArr = Array.isArray(boxes) ? boxes : (boxes && (boxes.data || boxes.result || boxes.boxes)) || [];
             const boxList = bArr.map(function (b) {
@@ -811,7 +865,9 @@ export default {
                 dims: (b.length != null && b.width != null) ? (b.length + '×' + b.width + '×' + (b.height != null ? b.height : '?')) : ''
               };
             }).filter(function (b) { return b.id != null; });
-            return json({ ok: true, provinces: pArr.length, boxes: boxList, authStyle: pxAuthStyle || 'bearer' }, 200, origin);
+            const out = { ok: true, provinces: pArr.length, boxes: boxList, authStyle: pxAuthStyle || 'bearer' };
+            if (bad) out.note = 'بخشی از جوابِ پستکس ناقص آمد: ' + (bad.reason && bad.reason.message ? bad.reason.message : 'خطا');
+            return json(out, 200, origin);
           } catch (e) {
             return json({ ok: false, error: 'پستکس جواب نداد: ' + (e && e.message ? e.message : 'خطا') }, 200, origin);
           }

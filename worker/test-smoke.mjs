@@ -546,6 +546,23 @@ const rTt2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/pos
 const jTt2 = await rTt2.json();
 check('postex/test با Secret و پستکسِ سالم → استان‌ها و جعبه‌ها برگشت', rTt2.status === 200 && jTt2.ok && jTt2.provinces === 1 && jTt2.boxes.length === 1 && jTt2.boxes[0].id === 1, JSON.stringify(jTt2));
 
+/* v44.1: آزمایشِ اتصال وقتی پستکس بی‌پاسخ است → جوابِ صادقانه و سریع،
+   نه معلق‌ماندنِ دکمه و نه ok:true با صفرِ گمراه‌کننده */
+__resetCaches();
+globalThis.fetch = mockWithPostex('down');
+const rTt3 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
+  method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
+}), envPx, {});
+const jTt3 = await rTt3.json();
+check('postex/test با پستکسِ قطع → ok:false با پیامِ «بی‌پاسخ»', rTt3.status === 200 && jTt3.ok === false && jTt3.error && jTt3.error.includes('بی‌پاسخ'), JSON.stringify(jTt3));
+/* و بعد از آن، آزمایشِ دوباره (مدارشکن ریست می‌شود) با پستکسِ سالم سبز می‌شود */
+globalThis.fetch = mockWithPostex('ok');
+const rTt4 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
+  method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
+}), envPx, {});
+const jTt4 = await rTt4.json();
+check('postex/test بعد از قطعی → مدارشکن ریست و اتصالِ سالم سبز', rTt4.status === 200 && jTt4.ok && jTt4.provinces === 1, JSON.stringify(jTt4));
+
 /* پستکسِ خاموش → هیچ درخواستی به پستکس نمی‌رود */
 __resetCaches();
 const sitePxOff = Object.assign({}, site, { postex: { enabled: false } });
