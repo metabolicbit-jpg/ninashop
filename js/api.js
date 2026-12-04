@@ -54,7 +54,13 @@
           i++; return attempt();
         }
         return res.json().catch(function () { return {}; }).then(function (j) {
-          if (!res.ok) throw new Error(j.error || ('خطایِ ' + res.status));
+          if (!res.ok) {
+            /* v45 — وضعیتِ HTTP رویِ خطا می‌ماند تا گیرنده بفهمد «۴۰۴ِ واقعیِ
+               سرور» (مثلاً کلید در D1 منتشر نشده) با «قطعیِ شبکه» فرق دارد */
+            var er = new Error(j.error || ('خطایِ ' + res.status));
+            er.status = res.status;
+            throw er;
+          }
           hostIdx = i;
           return j;
         });
@@ -62,7 +68,9 @@
         if (timer) clearTimeout(timer);
         /* خطایِ شبکه (Failed to fetch / قطعِ مهلت): میزبانِ بعدی */
         if (i < list.length - 1) { i++; return attempt(); }
-        throw new Error('اتصال به سرور برقرار نشد؛ لطفاً دوباره امتحان کن');
+        var er = new Error('اتصال به سرور برقرار نشد؛ لطفاً دوباره امتحان کن');
+        er.network = true;   /* v45 — نه ۴۰۴ است نه جوابِ سرور؛ شبکه قطع بوده */
+        throw er;
       });
     }
     return attempt();

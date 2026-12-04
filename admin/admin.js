@@ -19,8 +19,21 @@
   var dirty = {};   /* مسیر → true */
   /* v40 — تغییرِ تایپ‌نشدهٔ ذخیره‌شده در تبِ سایت: تا وقتی مدیر در تبِ سایت
      چیزی نوشته و ذخیره نکرده، همگام‌سازیِ زنده نباید فرم را زیرِ دستش
-     عوض کند (مثلِ بقیهٔ کلیدها که editorOpen برایشان نگه می‌دارد) */
+     عوض کند (مثلِ بقیهٔ کلیدها که editorOpen برایشان نگه می‌دارد).
+     v45 — اما با مهلت: قبلاً این نشان برای همیشه می‌ماند (حتی یک changeِ
+     بی‌صدا مثلِ پرکردنِ خودکارِ مرورگر آن را روشن می‌کرد) و همگام‌سازیِ
+     تبِ سایت تا ابد بلاک می‌شد — شعارِ قدیمی می‌ماند و با انتشارِ بعدی
+     رویِ تغییرِ همکار بازنویسی می‌شد. حالا پس از یک ساعتِ بی‌ذخیره،
+     محتوایِ زنده دوباره حق دارد فرم را به‌روز کند. */
   var siteDirty = false;
+  var siteDirtyAt = 0;
+  var SITE_DIRTY_TTL = 60 * 60 * 1000;
+  /* v45 — نشانِ «فقط در D1 منتشر شد» (گیت‌هاب قطع بود): برایِ چنین کلیدی
+     ویرایشِ منتشرنشده‌ای در کار نیست — دادهٔ همین دستگاه همان است که به
+     D1 رفته. پس همگام‌سازیِ زنده باید برایش ادامه داشته باشد تا تغییرِ
+     تازهٔ همکار دیده شود؛ نشانِ dirty فقط برایِ یادآوریِ بک‌آپِ گیت‌هاب است. */
+  var K_D1ONLY = 'nina_v1_admin_d1only';
+  var d1only = {};
   var pendingUploads = [];  /* [{path, base64}] عکس‌هایِ در انتظارِ انتشار */
   var editing = null, editingT = null, editingP = null, editingQ = null, editingC = null;
   var pendingImage = null;  /* {base64, name} عکسِ محصولِ در حالِ ویرایش */
@@ -100,6 +113,7 @@
           if (!Array.isArray(data.categories)) data.categories = [];
           if (!Array.isArray(data.orders)) data.orders = [];
           loadDirty();   /* یادآوریِ اینکه چه چیزهایی هنوز منتشر نشده */
+          loadD1only();  /* v45 — کدام‌یک از آن‌ها در D1 رفته و فقط بک‌آپِ گیت‌هاب مانده */
           return true;
         }
       }
@@ -112,6 +126,8 @@
        کهنه‌هایِ چندروزه برای همیشه همگام‌سازی را بلاک نکنند و بعداً انتشارِ
        همین دستگاه، تغییرِ تازهٔ همکار را با دادهٔ قدیمی بازنویسی نکند */
     if (!dirty[FILES[key]]) dirty[FILES[key]] = Date.now();
+    /* v45 — ویرایشِ تازه یعنی دادهٔ محلی از D1 جلوتر است؛ دیگر «فقط-D1» نیست */
+    if (d1only[FILES[key]]) { delete d1only[FILES[key]]; saveD1only(); }
     saveDirty();
     renderDirty();
   }
@@ -120,6 +136,18 @@
      و «انتشار» می‌گوید «تغییری نیست» در حالی که محصول به سایت نرفته است. */
   function saveDirty() {
     try { localStorage.setItem(K_DIRTY, JSON.stringify(dirty)); } catch (e) {}
+  }
+  /* v45 — نشانِ «فقط در D1 منتشر شد» هم باید بماند تا با رفرش گم نشود */
+  function saveD1only() {
+    try { localStorage.setItem(K_D1ONLY, JSON.stringify(d1only)); } catch (e) {}
+  }
+  function loadD1only() {
+    try { d1only = JSON.parse(localStorage.getItem(K_D1ONLY) || '{}') || {}; } catch (e) { d1only = {}; }
+    var valid = Object.keys(FILES).map(function (k) { return FILES[k]; });
+    Object.keys(d1only).forEach(function (p) {
+      if (valid.indexOf(p) === -1 || !dirty[p]) delete d1only[p];
+    });
+    saveD1only();
   }
   /* v40 — انقضایِ «منتشرنشده»هایِ کهنه: ویرایشِ منتشرنشدهٔ بیش از یک شبانه‌روز
      یعنی تقریباً همیشه کارِ رهاشدهٔ قدیمی است؛ اگر بماند، همگام‌سازیِ زندهٔ
@@ -151,7 +179,9 @@
   }
   function clearDirty() {
     dirty = {};
+    d1only = {};
     try { localStorage.removeItem(K_DIRTY); } catch (e) {}
+    try { localStorage.removeItem(K_D1ONLY); } catch (e) {}
   }
 
   /* ---------- همگام‌سازیِ محتوایِ پنل با «آنچه سایت واقعاً نشان می‌دهد» ----------
@@ -162,7 +192,7 @@
      وگرنه ۱) منتشرشدهٔ D1، ۲) اگر منتشر نشده، فایلِ ریپو (همان که سایت نشان می‌دهد). */
   var CONTENT_KEYS = ['site', 'products', 'testimonials', 'posts', 'faq', 'categories'];
   function editorOpen(key) {
-    if (key === 'site') return siteDirty;
+    if (key === 'site') return siteDirty && (Date.now() - siteDirtyAt < SITE_DIRTY_TTL);
     if (key === 'products') return !!editing;
     if (key === 'testimonials') return !!editingT;
     if (key === 'posts') return !!editingP;
@@ -174,7 +204,7 @@
      تبِ سایت (هویت، کانال‌ها، پرداخت، بنرها) آن را خاموش می‌کنند */
   function markSiteDirty(e) {
     var el = e.target;
-    if (el && el.closest && el.closest('#pane-site')) siteDirty = true;
+    if (el && el.closest && el.closest('#pane-site')) { siteDirty = true; siteDirtyAt = Date.now(); }
   }
   document.addEventListener('input', markSiteDirty);
   document.addEventListener('change', markSiteDirty);
@@ -193,16 +223,29 @@
   }
   function syncContent() {
     if (!window.NinaAPI) return;
-    CONTENT_KEYS.forEach(function (key) {
-      if (dirty[FILES[key]] || editorOpen(key)) return;  /* کارِ منتشرنشدهٔ خودت مقدم است */
-      window.NinaAPI.content(key).then(function (r) {
-        adoptContent(key, r && r.data, 'منتشرشده در D1');
-      }).catch(function () {
-        /* در D1 منتشر نشده؛ سایت از فایلِ ریپو می‌خواند — همان را بیاور */
+    /* v45 — یک درخواستِ واحد به‌جایِ شش درخواست (رویِ اینترنتِ کندِ اپراتورها
+       هر رفت‌وبرگشتِ اضافه یعنی شانسِ بیشترِ قطع شدن). مهم‌تر — ریشهٔ دومِ
+       «تغییرها برمی‌گشتند»: قبلاً هر شکستِ خواندنِ D1 (قطعیِ شبکه، مهلتِ
+       گذشته، لحظهٔ دیپلویِ ورکر) بی‌صدا به فایلِ پشتیبانِ ریپو برمی‌گشت که
+       ممکن بود کهنه باشد (انتشارِ فقط-D1 وقتی گیت‌هاب قطع بود) — پستِ
+       حذف‌شده و شعارِ قدیمی «دوباره می‌آمد». حالا فایلِ ریپو فقط وقتی
+       جایگزین می‌شود که سرورِ سالمِ خودش بگوید این کلید اصلاً در D1
+       منتشر نشده؛ در قطعیِ شبکه دست به داده نمی‌زنیم. */
+    window.NinaAPI.contentAll().then(function (r) {
+      var c = (r && r.content) || {};
+      CONTENT_KEYS.forEach(function (key) {
+        if (dirty[FILES[key]] && !d1only[FILES[key]]) return;  /* کارِ منتشرنشدهٔ خودت مقدم است */
+        if (editorOpen(key)) return;
+        if (c[key]) { adoptContent(key, c[key].data, 'منتشرشده در D1'); return; }
+        /* کلید در D1 منتشر نشده (جوابِ سالمِ سرور بدونِ این کلید):
+           سایت از فایلِ ریپو می‌خواند — همان را بیاور */
         R.fetchJSON('../data/' + key + '.json').then(function (repo) {
-          adoptContent(key, repo, 'فایلِ ریپو');
+          adoptContent(key, repo, 'پشتیبانِ ریپو (در D1 منتشر نشده)');
         }).catch(function () {});
       });
+    }).catch(function () {
+      /* قطعیِ شبکه: دست به داده نزن؛ دفعهٔ بعد (۳۰ ثانیه بعد یا فوکوسِ بعدی)
+         دوباره امتحان می‌شود. دادهٔ محلیِ سالم از قبل سر جایش است. */
     });
   }
   function renderDirty() {
@@ -1977,7 +2020,14 @@
           withRetry(function () { return putFile(path, body); })
             .then(function () { return null; }, function (e) { return 'گیت‌هاب: ' + ghErrText(e); })
         ]).then(function (errs) {
-          if (!errs[0] && !errs[1]) { okItems.push(path); delete dirty[path]; }
+          if (!errs[0] && !errs[1]) { okItems.push(path); delete dirty[path]; delete d1only[path]; saveD1only(); }
+          else if (!errs[0]) {
+            /* v45 — D1 رفت، گیت‌هاب نرفت: دادهٔ محلی همان است که در D1 است،
+               پس همگام‌سازیِ زنده باید ادامه داشته باشد (تغییرِ تازهٔ همکار
+               دیده شود)؛ فقط یادداشت می‌ماند که بک‌آپِ گیت‌هاب هنوز مانده */
+            d1only[path] = true; dirty[path] = Date.now(); saveD1only(); saveDirty();
+            errItems.push(path + ' ← ' + errs.filter(Boolean).join(' | '));
+          }
           else errItems.push(path + ' ← ' + errs.filter(Boolean).join(' | '));
         });
       }
@@ -2049,7 +2099,12 @@
           }
           var tk = localStorage.getItem('nina_v1_admin_token');
           return withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, text); })
-            .then(function () { okItems.push(path + ' (D1)'); },
+            .then(function () {
+              okItems.push(path + ' (D1)');
+              /* v45 — فقط-D1 منتشر شد: همگام‌سازیِ زنده برای این کلید ادامه
+                 دارد؛ dirty با مهرِ تازه فقط بک‌آپِ گیت‌هاب را یادآوری می‌کند */
+              d1only[path] = true; dirty[path] = Date.now(); saveD1only(); saveDirty();
+            },
                   function (er) { errItems.push(path + ' ← D1: ' + ((er && er.message) || 'خطا')); });
         }).then(function () {
           btn.disabled = false;
@@ -2529,28 +2584,67 @@
       if (lr) document.getElementById('ghRepo').value = lr;
     } catch (e) {}
 
-    /* دادهٔ محلی، وگرنه از فایل‌هایِ فعلیِ سایت */
+    /* دادهٔ محلی، وگرنه v45 — اول D1 (موجِ زنده)؛ فایلِ ریپو فقط پشتیبان.
+       قبلاً بارِ اول همیشه از فایل‌هایِ ریپو می‌آمد که ممکن بود کهنه باشند
+       (انتشارِ فقط-D1 وقتی گیت‌هاب قطع بود) و پنلِ تازه‌واردِ دستگاهِ نو،
+       پستِ حذف‌شده و شعارِ قدیمی را می‌دید. */
     if (!loadLocal()) {
-      Promise.all([
-        R.fetchJSON('../data/site.json').catch(function () { return null; }),
-        R.fetchJSON('../data/products.json').catch(function () { return null; }),
-        R.fetchJSON('../data/testimonials.json').catch(function () { return null; }),
-        R.fetchJSON('../data/posts.json').catch(function () { return null; }),
-        R.fetchJSON('../data/faq.json').catch(function () { return null; }),
-        R.fetchJSON('../data/categories.json').catch(function () { return null; }),
-        R.fetchJSON('../data/orders.json').catch(function () { return null; })
-      ]).then(function (res) {
-        data.site = res[0] || { name: 'بانویی', tagline: '', about: '', domain: '', channels: {} };
-        data.products = res[1] || [];
-        data.testimonials = res[2] || [];
-        data.posts = res[3] || [];
-        data.faq = res[4] || [];
-        data.categories = res[5] || [];
-        data.orders = res[6] || [];
-        saveLocal();
+      var paintAll = function () {
         fillSiteForm(); renderProducts(); renderTestimonials(); renderPosts(); renderFaq(); renderCategories(); renderOrders();
-        syncOrders(true);
-      });
+      };
+      var loadRepo = function () {
+        Promise.all([
+          R.fetchJSON('../data/site.json').catch(function () { return null; }),
+          R.fetchJSON('../data/products.json').catch(function () { return null; }),
+          R.fetchJSON('../data/testimonials.json').catch(function () { return null; }),
+          R.fetchJSON('../data/posts.json').catch(function () { return null; }),
+          R.fetchJSON('../data/faq.json').catch(function () { return null; }),
+          R.fetchJSON('../data/categories.json').catch(function () { return null; }),
+          R.fetchJSON('../data/orders.json').catch(function () { return null; })
+        ]).then(function (res) {
+          data.site = res[0] || { name: 'بانویی', tagline: '', about: '', domain: '', channels: {} };
+          data.products = res[1] || [];
+          data.testimonials = res[2] || [];
+          data.posts = res[3] || [];
+          data.faq = res[4] || [];
+          data.categories = res[5] || [];
+          data.orders = res[6] || [];
+          saveLocal();
+          paintAll();
+          syncOrders(true);
+        });
+      };
+      if (window.NinaAPI) {
+        NinaAPI.contentAll().then(function (r) {
+          var c = (r && r.content) || {};
+          var defaults = {
+            site: { name: 'بانویی', tagline: '', about: '', domain: '', channels: {} },
+            products: [], testimonials: [], posts: [], faq: [], categories: []
+          };
+          var missing = CONTENT_KEYS.filter(function (k) { return !c[k]; });
+          var finish = function () {
+            missing.forEach(function (k) { if (data[k] == null) data[k] = defaults[k]; });
+            data.orders = [];   /* سفارش‌ها راهِ خودشان را دارند: syncOrders */
+            saveLocal();
+            paintAll();
+            syncOrders(true);
+          };
+          if (!missing.length) {
+            CONTENT_KEYS.forEach(function (k) { data[k] = c[k].data; });
+            finish(); return;
+          }
+          /* کلیدهایِ هرگزمنتشرنشده در D1: پشتیبانِ ریپو همان چیزی است که سایت نشان می‌دهد */
+          Promise.all(missing.map(function (k) {
+            return R.fetchJSON('../data/' + k + '.json').then(
+              function (repo) { data[k] = repo; },
+              function () {}
+            );
+          })).then(function () {
+            CONTENT_KEYS.forEach(function (k) { if (c[k]) data[k] = c[k].data; });
+            finish();
+          });
+        }).catch(loadRepo);
+      } else loadRepo();
     } else {
       fillSiteForm(); renderProducts(); renderTestimonials(); renderPosts(); renderFaq(); renderCategories(); renderOrders();
       syncOrders(true);
