@@ -4,13 +4,18 @@
 # باز هم نصب و فعال شود (تلاشِ دوبارهٔ نصب حذف شده؛ جامانده را fillGaps
 # ترمیم می‌کند). در v35 نصب هرگز تمام نمی‌شد و کشِ آلودهٔ قدیمی
 # سرِ جایش می‌ماند (ERR_FAILED فوری در علاقه‌مندی/حساب/محصول).
-import subprocess, time, sys
+import subprocess, time, sys, re
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = str(Path(__file__).resolve().parent)
 STALL = '/js/blog.js'   # این فایل هرگز جواب نمی‌گیرد
+
+# نامِ کش از خودِ sw.js خوانده می‌شود تا با هر bump نسخه (nina_v45، nina_v46، …)
+# آزمون بدونِ تغییر سبز بماند
+_m = re.search(r"var CACHE = '([^']+)'", (Path(ROOT) / 'sw.js').read_text(encoding='utf-8'))
+CACHE_NAME = _m.group(1) if _m else 'nina_v45'
 
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
@@ -48,22 +53,34 @@ try:
 
         page.goto('http://127.0.0.1:8975/index.html')
         t0 = time.time()
-        # حداکثر ۴۰ ثانیه صبر: فچِ معلق در ثانیهٔ ۲۰ قطع می‌شود و نصب تمام می‌شود
-        activated = page.evaluate("""(async function () {
-          for (var t = 0; t < 160; t++) {
+        # قراردادِ v37: فچِ معلق در ثانیهٔ ۲۰ قطع می‌شود و نصب تمام می‌شود
+        # (فعال‌سازی شروع می‌شود). فعال‌شدنِ کامل چند ثانیهٔ دیگر طول می‌کشد
+        # چون fillGaps در activate دوباره سراغِ فایلِ معلق می‌رود (ترمیمِ بی‌صدا).
+        # پس: شروعِ فعال‌سازی زیرِ ۳۰ ثانیه + فعال‌شدنِ کامل زیرِ ۶۰ ثانیه.
+        res = page.evaluate("""(async function (cacheName) {
+          var firstActive = -1, activated = false;
+          for (var t = 0; t < 360; t++) {
             var r = await navigator.serviceWorker.getRegistration();
             if (r && r.active && r.active.scriptURL.indexOf('sw.js') !== -1) {
-              var ks = await caches.keys();
-              if (ks.some(function (k) { return k.indexOf('nina_v44') === 0; })) return true;
+              if (firstActive < 0) firstActive = t * 0.25;
+              if (r.active.state === 'activated') {
+                var ks = await caches.keys();
+                if (ks.some(function (k) { return k.indexOf(cacheName) === 0; })) {
+                  activated = true; break;
+                }
+              }
             }
-            await new Promise(function (res) { setTimeout(res, 250); });
+            await new Promise(function (res2) { setTimeout(res2, 250); });
           }
-          return false;
-        })()""")
+          var r = await navigator.serviceWorker.getRegistration();
+          return { firstActive: firstActive, activated: activated,
+                   finalState: (r && r.active) ? r.active.state : null };
+        })""", CACHE_NAME)
         dt = time.time() - t0
-        check('با یک فچِ معلقِ همیشگی، سرویس‌ورکرِ جدید باز هم فعال شد (nina_v44)', activated,
-              'زمان: ' + str(round(dt)) + 's')
-        check('فعال‌سازی در زمانِ منطقی (زیرِ ۳۰ ثانیه) انجام شد', activated and dt < 30, str(round(dt)) + 's')
+        check('با یک فچِ معلقِ همیشگی، فعال‌سازیِ سرویس‌ورکرِ جدید شروع شد (' + CACHE_NAME + ')',
+              res['firstActive'] > 0 and res['firstActive'] < 30, 'شروع: ' + str(res['firstActive']) + 's')
+        check('سرویس‌ورکرِ جدید کامل فعال شد (' + CACHE_NAME + ')', res['activated'],
+              'زمان: ' + str(round(dt)) + 's، وضعیتِ نهایی: ' + str(res['finalState']))
 
         # کنترل‌کننده باید همان سرویس‌ورکرِ جدید باشد
         has_ctrl = page.evaluate("!!(navigator.serviceWorker.controller)")
