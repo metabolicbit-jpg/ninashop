@@ -788,6 +788,7 @@
     set('s-whatsapp', c.whatsapp); set('s-phone', c.phone);
     fillPaymentsForm();
     fillShippingCard();
+    fillPostexForm();
     fillBanners();
   }
 
@@ -970,6 +971,65 @@
     });
     saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'نرخ‌هایِ پست ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+  }
+
+  /* ---------- v44 — نرخِ زندهٔ پست (پستکس) ----------
+     پیکربندی در site.postex نگه‌داری می‌شود و مثلِ بقیهٔ سایت با
+     «انتشار» به data/site.json می‌رود. توکن هرگز این‌جا نیست؛ در
+     Secret کلودفلر (POSTEX_TOKEN) است و دکمهٔ آزمایش فقط از سرور
+     می‌پرسد که اتصال برقرار است یا نه. */
+  function fillPostexForm() {
+    var p = (data.site && data.site.postex) || {};
+    set('px-mode', p.enabled ? 'on' : 'off');
+    set('px-from', p.fromCity || '');
+    set('px-collection', p.collectionType || 'postex_drop_off');
+    set('px-weight', p.weightGrams || 500);
+    set('px-len', p.lenCm || 20);
+    set('px-wid', p.widCm || 15);
+    set('px-hei', p.heiCm || 5);
+    set('px-box', p.boxId || 1);
+  }
+  function savePostex() {
+    data.site.postex = data.site.postex || {};
+    var p = data.site.postex;
+    p.enabled = get('px-mode') === 'on';
+    p.fromCity = get('px-from').trim();
+    p.collectionType = get('px-collection');
+    p.weightGrams = Math.max(100, Number(R.normDigits(get('px-weight'))) || 500);
+    p.lenCm = Math.max(1, Number(R.normDigits(get('px-len'))) || 20);
+    p.widCm = Math.max(1, Number(R.normDigits(get('px-wid'))) || 15);
+    p.heiCm = Math.max(1, Number(R.normDigits(get('px-hei'))) || 5);
+    p.boxId = Math.max(1, Number(R.normDigits(get('px-box'))) || 1);
+    if (p.enabled && !p.fromCity) {
+      msg('pubMsg', 'شهرِ مبدأ را بنویس (انبارِ فروشگاه کجاست؟).', false);
+      return;
+    }
+    saveLocal(); markDirty('site'); siteDirty = false;
+    msg('pubMsg', 'تنظیماتِ پستکس ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+  }
+  function testPostex() {
+    var st = document.getElementById('postexStatus');
+    if (st) st.textContent = 'در حالِ آزمایش…';
+    NinaAPI.adminPostexStatus(adminToken()).then(function (s) {
+      if (!s.ok) throw new Error('سرور جواب نداد');
+      if (!s.token) {
+        if (st) st.textContent = 'توکن در Cloudflare ثبت نشده (Secret با نامِ POSTEX_TOKEN).';
+        return;
+      }
+      return NinaAPI.adminPostexTest(adminToken()).then(function (r) {
+        if (r && r.ok) {
+          if (st) st.textContent = 'اتصال برقرار است ✓ — ' + r.provinces + ' استان، ' +
+            r.boxes.length + ' جعبه. شناسهٔ جعبه را از همین فهرست بردار: ' +
+            r.boxes.slice(0, 5).map(function (b) {
+              return b.id + (b.name ? ' (' + b.name + ')' : '') + (b.dims ? ' ' + b.dims : '');
+            }).join('، ') + (r.boxes.length > 5 ? ' …' : '');
+        } else {
+          if (st) st.textContent = (r && r.error) || 'اتصال برقرار نشد.';
+        }
+      });
+    }).catch(function () {
+      if (st) st.textContent = 'اتصال به سرور برقرار نشد.';
+    });
   }
 
   /* ---------- اعلان‌هایِ مدیر (وب‌پوش، v41) ----------
@@ -2195,6 +2255,8 @@
     on('saveChannels', 'click', saveChannels);
     on('savePayments', 'click', savePayments);
     on('saveShipping', 'click', saveShipping);
+    on('savePostex', 'click', savePostex);
+    on('postexTest', 'click', testPostex);
     on('saveBanners', 'click', saveBanners);
     on('pushEnable', 'click', enablePush);
     on('pushTest', 'click', testPush);

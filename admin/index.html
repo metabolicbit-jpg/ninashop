@@ -315,6 +315,45 @@
           </details>
           <button class="btn btn-primary btn-sm" id="saveShipping"><i data-ic="save"></i> ذخیرهٔ نرخ‌هایِ پست</button>
         </div>
+        <!-- v44 — نرخِ زندهٔ پست (پستکس) -->
+        <div class="panel-card" id="card-postex">
+          <h3><i data-ic="box"></i> نرخِ زندهٔ پست (پستکس)</h3>
+          <p class="hint">اگر روشن شود، هزینهٔ پست به‌جایِ نرخ‌نامهٔ ثابتِ بالا از سایتِ پستکس (api.postex.ir) می‌آید: نرخِ واقعیِ پست بر اساسِ شهرِ مبدأ و مقصد، وزن و ابعادِ بسته. اگر پستکس در دسترس نباشد، خودکار به نرخ‌نامهٔ بالا برمی‌گردد و هیچ سفارشی سرِ راه گِرد نمی‌شود. توکنِ API در Cloudflare (Secret با نامِ <b dir="ltr">POSTEX_TOKEN</b>) نگه‌داری می‌شود و هرگز در کد یا پنل نمی‌آید.</p>
+          <div class="field-row">
+            <div class="field"><label>وضعیت</label>
+              <select id="px-mode">
+                <option value="off">خاموش — نرخ‌نامهٔ ثابتِ بالا</option>
+                <option value="on">روشن — نرخِ زندهٔ پستکس</option>
+              </select>
+            </div>
+            <div class="field"><label>شهرِ مبدأ (انبارِ فروشگاه)</label><input id="px-from" placeholder="مثلاً: تهران"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>نحوهٔ تحویلِ بسته به پست</label>
+              <select id="px-collection">
+                <option value="postex_drop_off">تحویلِ حضوری به دفترِ پستکس</option>
+                <option value="courier_drop_off">تحویلِ حضوری به شرکتِ پستی</option>
+                <option value="pick_up">جمع‌آوری از محلِ فروشگاه</option>
+              </select>
+            </div>
+            <div class="field"><label>وزنِ بسته (گرم)</label><input id="px-weight" type="number" inputmode="numeric" min="100" step="50" placeholder="500"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>ابعادِ بسته — طول، عرض، ارتفاع (سانتی‌متر)</label>
+              <div style="display:flex;gap:6px">
+                <input id="px-len" type="number" inputmode="numeric" min="1" placeholder="طول">
+                <input id="px-wid" type="number" inputmode="numeric" min="1" placeholder="عرض">
+                <input id="px-hei" type="number" inputmode="numeric" min="1" placeholder="ارتفاع">
+              </div>
+            </div>
+            <div class="field"><label>شناسهٔ جعبه (box_type_id)</label><input id="px-box" type="number" inputmode="numeric" min="1" placeholder="1"></div>
+          </div>
+          <div class="field-row" style="align-items:center">
+            <button class="btn btn-sm" id="postexTest"><i data-ic="sparkles"></i> آزمایشِ اتصال به پستکس</button>
+            <span class="hint" id="postexStatus" style="margin:0"></span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="savePostex"><i data-ic="save"></i> ذخیرهٔ تنظیماتِ پستکس</button>
+        </div>
         <div class="panel-card">
           <h3><i data-ic="shirt"></i> بنرهایِ صفحهٔ اصلی (۳ کارتِ رنگی)</h3>
           <p class="hint">عنوان، متنِ کوچک، لینک و عکسِ هر کارت را اینجا تنظیم کن. عکسِ پس‌زمینه‌شفاف (PNG) قشنگ‌ترین می‌شود. اگر عکس ندهی، کارت فقط با متن ساخته می‌شود. لینکِ یک دسته مثلاً:</p>

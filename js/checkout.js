@@ -136,6 +136,35 @@
     }
     var grand = document.getElementById('grandVal');
     if (grand) grand.textContent = R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان';
+    liveQuote(itemsTotal, ship);
+  }
+
+  /* ---------- v44 — نرخِ زندهٔ پست (پستکس) ----------
+     اگر مدیر در پنل فعالش کرده باشد، بعد از انتخابِ استان و شهر نرخِ
+     واقعیِ پست از سرور (api.postex.ir) می‌آید و جایِ تخمینِ نرخ‌نامه
+     می‌نشیند. اگر سرور یا پستکس جواب نداد، همان تخمینِ پنل می‌ماند —
+     هیچ خطایی به مشتری نشان داده نمی‌شود. */
+  var liveTimer = null, liveKey = '';
+  function liveQuote(itemsTotal, panelShip) {
+    if (!site.postex || !site.postex.enabled || !window.NinaAPI) return;
+    if (!selProv || !selCity) return;
+    var r = shipCfg();
+    if (r && r.freeAbove && itemsTotal >= Number(r.freeAbove)) return;   /* رایگان */
+    var key = selProv + '|' + selCity + '|' + itemsTotal;
+    if (key === liveKey) return;
+    liveKey = key;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(function () {
+      window.NinaAPI.shippingQuote(selProv, selCity, itemsTotal).then(function (res) {
+        if (key !== liveKey) return;   /* کاربر در این میان چیزِ دیگری انتخاب کرد */
+        if (res && res.live && Number(res.live.cost) > 0) {
+          var el = document.getElementById('shipVal');
+          if (el) el.textContent = R.faPrice(Number(res.live.cost)) + ' تومان';
+          var grand = document.getElementById('grandVal');
+          if (grand) grand.textContent = R.faPrice(itemsTotal + Number(res.live.cost)) + ' تومان';
+        }
+      }).catch(function () { /* نرخ‌نامهٔ پنل می‌ماند */ });
+    }, 500);
   }
 
   function normFa(s) {

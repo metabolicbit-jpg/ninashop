@@ -160,6 +160,19 @@
     /* اعلانِ آزمایشی به همهٔ مدیران */
     adminPushTest: function (token) {
       return request('POST', '/api/admin/push/test', {}, token);
+    },
+
+    /* ---------- نرخِ زندهٔ پست (v44 — پستکس) ---------- */
+    /* هزینهٔ پست برایِ استان/شهر و جمعِ کالاها؛ جواب: {free, panel, live} */
+    shippingQuote: function (province, city, total) {
+      return request('GET', '/api/shipping/quote?province=' + encodeURIComponent(province || '') +
+        '&city=' + encodeURIComponent(city || '') + '&total=' + encodeURIComponent(total || 0));
+    },
+    adminPostexStatus: function (token) {
+      return request('GET', '/api/admin/postex/status', null, token);
+    },
+    adminPostexTest: function (token) {
+      return request('POST', '/api/admin/postex/test', {}, token);
     }
   };
 })();

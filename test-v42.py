@@ -7,7 +7,7 @@
 #      — ریشهٔ «پنلِ هر همکار یک چیزِ دیگر نشان می‌داد» همچنان بسته است
 #   ۳) ناوبریِ /admin همچنان مستقیم از شبکه می‌آید (بازنشانی، محتوایِ تازه می‌دهد)
 #   ۴) رفتارِ صفحه‌هایِ سایت تغییری نکرده (cache-first مثل قبل)
-#   ۵) کشِ فعال nina_v43 است
+#   ۵) کشِ فعال nina_v44 است
 import json, subprocess, time, sys
 from playwright.sync_api import sync_playwright
 
@@ -66,7 +66,7 @@ try:
         check('سرویس‌ورکر فعال شد', bool(active))
         cache_name = page.evaluate(
             "caches.keys().then(function (ks) { return ks.find(function (k) { return k.indexOf('nina_v') === 0; }); })")
-        check('کشِ فعال nina_v43 است', cache_name == 'nina_v43', cache_name)
+        check('کشِ فعال nina_v44 است', cache_name == 'nina_v44', cache_name)
 
         # ---------- ۴) رفتارِ صفحه‌هایِ سایت مثلِ قبل ----------
         r1 = page.evaluate("fetch('data/site.json').then(function (r) { return r.text(); })")

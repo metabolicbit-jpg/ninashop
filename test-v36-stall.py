@@ -54,14 +54,14 @@ try:
             var r = await navigator.serviceWorker.getRegistration();
             if (r && r.active && r.active.scriptURL.indexOf('sw.js') !== -1) {
               var ks = await caches.keys();
-              if (ks.some(function (k) { return k.indexOf('nina_v43') === 0; })) return true;
+              if (ks.some(function (k) { return k.indexOf('nina_v44') === 0; })) return true;
             }
             await new Promise(function (res) { setTimeout(res, 250); });
           }
           return false;
         })()""")
         dt = time.time() - t0
-        check('با یک فچِ معلقِ همیشگی، سرویس‌ورکرِ جدید باز هم فعال شد (nina_v43)', activated,
+        check('با یک فچِ معلقِ همیشگی، سرویس‌ورکرِ جدید باز هم فعال شد (nina_v44)', activated,
               'زمان: ' + str(round(dt)) + 's')
         check('فعال‌سازی در زمانِ منطقی (زیرِ ۳۰ ثانیه) انجام شد', activated and dt < 30, str(round(dt)) + 's')
 
