@@ -16,6 +16,51 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://banooi.ir/product.html?id=short-naz</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=short-roya</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=short-aram</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=soutien-baran</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=khabgah-set</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=jorab-narm</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=roghe-makhmali</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=karme-nargil</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/product.html?id=lake-zhele</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://banooi.ir/product.html?id=p1796290289731</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
@@ -36,22 +81,27 @@
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://banooi.ir/product.html?id=p1796304761398</loc>
+    <loc>https://banooi.ir/category.html?id=%D8%B4%D9%8F%D8%B1%D8%AA%20%D8%B2%D9%86%D8%A7%D9%86%D9%87</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://banooi.ir/product.html?id=p1796306444890</loc>
+    <loc>https://banooi.ir/category.html?id=%D8%B3%D9%88%D8%AA%DB%8C%D9%86%20%D9%88%20%D8%B3%D8%AA</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://banooi.ir/category.html?id=%D8%B9%D8%B7%D8%B1%20%D9%88%20%D8%A7%D8%AF%DA%A9%D9%84%D9%86</loc>
+    <loc>https://banooi.ir/category.html?id=%D8%AC%D9%88%D8%B1%D8%A7%D8%A8</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://banooi.ir/category.html?id=%D9%84%D9%88%D8%A7%D8%B2%D9%85%20%D8%A2%D8%B1%D8%A7%DB%8C%D8%B4%DB%8C</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://banooi.ir/category.html?id=%D8%B9%D8%B7%D8%B1%20%D9%88%20%D8%A7%D8%AF%DA%A9%D9%84%D9%86</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
