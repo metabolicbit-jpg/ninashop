@@ -10,7 +10,7 @@
     "phone": "۰۹۱۳۲۵۲۵۳۶۹"
   },
   "shipping": "ارسالِ سریع به سراسر ایران، بسته‌بندیِ محرمانه و کاملاً بسته",
-  "guarantee": "ضمانتِ بازگشتِ ۷ روزه",
+  "guarantee": "ضمانتِ بازگشتِ ۷ روزه، بدونِ هیچ سؤالی",
   "payments": {
     "cardToCard": {
       "enabled": true,
@@ -84,5 +84,15 @@
       "یزد": 100000
     },
     "byCity": {}
+  },
+  "postex": {
+    "enabled": true,
+    "fromCity": "کاشان",
+    "collectionType": "pick_up",
+    "weightGrams": 500,
+    "lenCm": 20,
+    "widCm": 15,
+    "heiCm": 5,
+    "boxId": 1
   }
 }
