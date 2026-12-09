@@ -355,9 +355,9 @@ globalThis.__sessionRow = null;
 globalThis.__myOrders = null;
 
 /* ۱۵: هزینهٔ پست (v41 نرخ‌نامهٔ پنل + v55 تعرفهٔ رسمی) */
-/* v55 — با تعرفهٔ روشن (پیکربندیِ واقعیِ site.json)، هزینهٔ پستِ سفارشِ تهران
-   از تعرفهٔ رسمی می‌آید: غیرهمجوارِ ۵۰۰ گرمِ پیشتاز ۹۰۰۰۰۰ ریال × ۱٫۲ (کلانشهر) × ۱٫۰۵ (حاشیه) ÷ ۱۰ */
-check('سفارشِ تهران → پستِ تعرفه‌ایِ تهران در pricing (۱۱۳۴۰۰)', j1.pricing && j1.pricing.shipping === 113400, JSON.stringify(j1.pricing));
+/* v55/v56 — با تعرفهٔ روشن (پیکربندیِ واقعیِ site.json با مالیاتِ ۱۰٪)، هزینهٔ پستِ سفارشِ تهران
+   از تعرفهٔ رسمی می‌آید: غیرهمجوارِ ۵۰۰ گرمِ پیشتاز ۹۰۰۰۰۰ ریال × ۱٫۲ (کلانشهر) × ۱٫۰۵ (حاشیه) × ۱٫۱ (مالیات) ÷ ۱۰ */
+check('سفارشِ تهران → پستِ تعرفه‌ایِ تهران در pricing (۱۲۴۷۴۰)', j1.pricing && j1.pricing.shipping === 124740, JSON.stringify(j1.pricing));
 
 /* نرخِ متفاوتِ استان و شهر، سقفِ رایگان، و مقدم‌بودنِ شهر بر استان
    (اینجا تعرفه را خاموش می‌کنیم تا منطقِ نرخ‌نامهٔ پنل جدا آزموده شود) */
@@ -440,10 +440,10 @@ check('اعلانِ آزمایشی بدونِ کلیدِ خصوصی → با پ�
   rpt.status === 200 && jpt.ok && jpt.result && jpt.result.sent === 0 && jpt.result.skipped, JSON.stringify(jpt));
 globalThis.__pushSubs = null;
 
-/* ۱۷: هزینهٔ ارسال — تعرفهٔ رسمیِ پست ۱۴۰۵ (v55) */
+/* ۱۷: هزینهٔ ارسال — تعرفهٔ رسمیِ پست ۱۴۰۵ (v55؛ v56: مالیات و وزنِ واقعی) */
 const siteTariff = Object.assign({}, site, {
   postex: { enabled: true, service: 'pishtaz', originProvince: 'اصفهان',
-            weightGrams: 500, bufferPct: 5, surchargeWide: true, surchargeMetro: true },
+            weightGrams: 500, bufferPct: 5, vatPct: 0, surchargeWide: true, surchargeMetro: true },
   shippingRates: { enabled: true, default: 100000, freeAbove: 2000000,
     byProvince: { 'تهران': 45000, 'فارس': 80000 }, byCity: { 'نجف‌آباد': 70000 } }
 });
@@ -513,6 +513,46 @@ const q7 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/qu
 const jq7 = await q7.json();
 check('استانِ خالی → live:null و liveReason با «استان»', jq7.live === null &&
   typeof jq7.liveReason === 'string' && jq7.liveReason.includes('استان'), JSON.stringify(jq7));
+
+/* v56 — وزنِ واقعیِ سبد: تبریز ۱۰۰۰ گرم (غیرهمجوار، بدونِ پهناور/کلانشهر) = ۱۰۰۰۰۰۰ × ۱٫۰۵ ÷ ۱۰ = ۱۰۵۰۰۰ */
+const q8 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('آذربایجان شرقی') + '&city=' + encodeURIComponent('تبریز') + '&total=300000&weight=1000'), envPx, {});
+const jq8 = await q8.json();
+check('quote با وزنِ ۱۰۰۰ گرم → تبریز = ۱۰۵۰۰۰ تومان (نه ۵۰۰ گرمیِ ۹۴۵۰۰)',
+  jq8.live && jq8.live.cost === 105000, JSON.stringify(jq8));
+
+/* v56 — مالیاتِ ۱۰٪ ارزش افزوده: قم ۸۰۰۰۰۰ × ۱٫۰۵ × ۱٫۱ ÷ ۱۰ = ۹۲۴۰۰ */
+__resetCaches();
+siteTariff.postex.vatPct = 10;
+globalThis.fetch = mockWithSite(siteTariff);
+const q9 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('قم') + '&city=' + encodeURIComponent('قم') + '&total=300000'), envPx, {});
+const jq9 = await q9.json();
+check('quote با مالیاتِ ۱۰٪ → قم = ۹۲۴۰۰ تومان', jq9.live && jq9.live.cost === 92400 &&
+  typeof jq9.note === 'string' && jq9.note.includes('مالیاتِ ارزش افزوده +۱۰٪'), JSON.stringify(jq9));
+siteTariff.postex.vatPct = 0;
+
+/* v56 — وزنِ واقعی در سفارش: محصولِ ۷۵۰ گرمی + بسته‌بندیِ ۵۰ = ۸۰۰ گرم؛ نجف‌آباد (درون‌استانیِ تا ۱ کیلو) ۸۰۰۰۰۰ × ۱٫۱۰۲۵ ÷ ۱۰ = ۸۸۲۰۰ */
+__resetCaches();
+const productsW = products.map(function (p, i) {
+  const c = Object.assign({}, p);
+  if (i === 0) c.weightGrams = 750;
+  return c;
+});
+const siteW = Object.assign({}, siteTariff, { });
+globalThis.fetch = async (url) => {
+  const u = String(url);
+  const body = u.includes('products.json') ? JSON.stringify(productsW) : JSON.stringify(siteW);
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+const rOw = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
+  method: 'POST', headers: H,
+  body: JSON.stringify({ items: [{ id: products[0].id, qty: 1 }], buyer: { name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف‌آباد' } })
+}), envPx, {});
+const jOw = await rOw.json();
+check('سفارش با وزنِ واقعی (۷۵۰+۵۰ گرم) → هزینهٔ پست = ۸۸۲۰۰', jOw.pricing && jOw.pricing.shipping === 88200, JSON.stringify(jOw.pricing));
+
+/* بازگشت به mockِ عادی برایِ بقیهٔ آزمون‌هایِ این بخش */
+__resetCaches();
+globalThis.fetch = mockWithSite(siteTariff);
 
 /* سفارش: هزینهٔ نهاییِ pricing = نرخِ تعرفه‌ایِ درون‌استانی */
 const rOpx = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {

@@ -141,12 +141,24 @@
     liveQuote(itemsTotal, ship);
   }
 
-  /* ---------- v44 — نرخِ زندهٔ پست (پستکس) ----------
+  /* ---------- v44 — نرخِ زندهٔ پست (از v55: تعرفهٔ رسمیِ پست ۱۴۰۵) ----------
      اگر مدیر در پنل فعالش کرده باشد، بعد از انتخابِ استان و شهر نرخِ
-     واقعیِ پست از سرور (api.postex.ir) می‌آید و جایِ تخمینِ نرخ‌نامه
-     می‌نشیند. اگر سرور یا پستکس جواب نداد، همان تخمینِ پنل می‌ماند —
-     هیچ خطایی به مشتری نشان داده نمی‌شود. */
+     تعرفه از سرور می‌آید و جایِ تخمینِ نرخ‌نامه می‌نشیند. v56 — وزنِ
+     واقعیِ سبد (وزنِ هر محصول + بسته‌بندی) هم می‌رود؛ اگر هیچ محصولی
+     وزن نداشته باشد، وزنِ پیش‌فرضِ پنل در سرور به کار می‌رود. اگر سرور
+     جواب نداد، همان تخمینِ پنل می‌ماند — هیچ خطایی به مشتری نشان داده نمی‌شود. */
   var liveTimer = null, liveKey = '';
+  function cartWeight() {
+    var pack = Number(site.postex && site.postex.packagingGrams);
+    if (!isFinite(pack) || pack < 0) pack = 50;
+    var w = pack, any = false;
+    Cart.items().forEach(function (it) {
+      var p = products.filter(function (x) { return x.id === it.id; })[0];
+      var pw = p && Number(p.weightGrams);
+      if (isFinite(pw) && pw > 0) { w += pw * Number(it.qty); any = true; }
+    });
+    return any ? Math.round(w) : 0;
+  }
   function liveQuote(itemsTotal, panelShip) {
     if (!site.postex || !site.postex.enabled || !window.NinaAPI) return;
     if (!selProv || !selCity) return;
@@ -157,7 +169,7 @@
     liveKey = key;
     clearTimeout(liveTimer);
     liveTimer = setTimeout(function () {
-      window.NinaAPI.shippingQuote(selProv, selCity, itemsTotal).then(function (res) {
+      window.NinaAPI.shippingQuote(selProv, selCity, itemsTotal, cartWeight()).then(function (res) {
         if (key !== liveKey) return;   /* کاربر در این میان چیزِ دیگری انتخاب کرد */
         if (res && res.live && Number(res.live.cost) > 0) {
           var el = document.getElementById('shipVal');

@@ -87,17 +87,12 @@
   },
   "postex": {
     "enabled": true,
-    "fromCity": "کاشان",
-    "collectionType": "pick_up",
-    "weightGrams": 500,
-    "lenCm": 20,
-    "widCm": 15,
-    "heiCm": 5,
-    "boxId": 4,
-    "fromCityFallback": "اصفهان",
     "service": "pishtaz",
     "originProvince": "اصفهان",
+    "weightGrams": 500,
+    "packagingGrams": 50,
     "bufferPct": 5,
+    "vatPct": 10,
     "surchargeWide": true,
     "surchargeMetro": true
   }

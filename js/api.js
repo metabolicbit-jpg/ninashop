@@ -177,11 +177,12 @@
       return request('POST', '/api/admin/push/test', {}, token);
     },
 
-    /* ---------- نرخِ زندهٔ پست (v44 — پستکس) ---------- */
+    /* ---------- نرخِ زندهٔ پست (v44؛ v55 تعرفهٔ رسمی؛ v56 وزنِ سبد) ---------- */
     /* هزینهٔ پست برایِ استان/شهر و جمعِ کالاها؛ جواب: {free, panel, live} */
-    shippingQuote: function (province, city, total) {
+    shippingQuote: function (province, city, total, weight) {
       return request('GET', '/api/shipping/quote?province=' + encodeURIComponent(province || '') +
-        '&city=' + encodeURIComponent(city || '') + '&total=' + encodeURIComponent(total || 0));
+        '&city=' + encodeURIComponent(city || '') + '&total=' + encodeURIComponent(total || 0) +
+        (weight > 0 ? '&weight=' + encodeURIComponent(Math.round(weight)) : ''));
     },
     adminPostexStatus: function (token) {
       return request('GET', '/api/admin/postex/status', null, token);

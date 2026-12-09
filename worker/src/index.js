@@ -168,7 +168,8 @@ function shippingCost(cfg, province, city, itemsTotal) {
    برون‌استانیِ غیرهمجوار. نرخ‌ها ریال‌اند. جدولِ پیشتاز با دو منبعِ
    مستقل راستی‌آزمایی شد (پاکت تا نیم‌کیلو: ۷۰۰/۸۰۰/۹۰۰ هزار ریال).
    پیکربندی در site.postex = { enabled, service ('pishtaz'|'base'),
-   weightGrams, bufferPct, originProvince, surchargeWide, surchargeMetro }.
+   weightGrams, bufferPct, originProvince, surchargeWide, surchargeMetro,
+   vatPct (پیش‌فرضِ ۱۰٪؛ با ۰ خاموش می‌شود), packagingGrams (وزنِ بسته‌بندی).
    اگر استانی نرخ نداشت یا وزن از سقفِ جدول بیرون بود، همان نرخ‌نامهٔ
    پنل به کار می‌رود — هیچ سفارشی سرِ راه گِرد نمی‌شود. */
 const PX_TARIFF_1405 = {
@@ -247,16 +248,20 @@ function pxZone(originProv, destProv) {
   const adj = PX_ADJACENT[originProv] || [];
   return adj.some(function (p) { return normFa(p) === d; }) ? 'adj' : 'out';
 }
-/* v55 — نرخِ ارسال از تعرفهٔ رسمیِ ۱۴۰۵؛ جایگزینِ کاملِ پستکس.
+/* v56 — نرخِ ارسال از تعرفهٔ رسمیِ ۱۴۰۵؛ جایگزینِ کاملِ پستکس.
+   weightGrams اگر داده شود (وزنِ واقعیِ سبد) بر وزنِ پنل مقدم است.
    خروجی: { cost (تومان), service, zone, note }. خطا فقط برایِ
    پیکربندیِ ناقص است و در آن حالت نرخ‌نامهٔ پنل به کار می‌رود. */
-async function tariffQuote(env, cfg, province, city, itemsTotal) {
+async function tariffQuote(env, cfg, province, city, itemsTotal, weightGrams) {
   const pc = cfg && cfg.postex;
   if (!pc || !pc.enabled) throw pxErr('postex_off', 'هزینهٔ ارسالِ تعرفه‌ای خاموش است');
   const t = PX_TARIFF_1405[pc.service === 'base' ? 'base' : 'pishtaz'];
   const zone = pxZone(pc.originProvince || 'اصفهان', province);
   if (!zone) throw pxErr('no_province', 'استانِ مقصدِ سفارش مشخص نیست؛ نرخِ تعرفه‌ای بدونِ استان حساب نمی‌شود');
-  const g = Math.max(1, Number(pc.weightGrams) || 500);
+  /* v56 — وزن: واقعیِ سبد اگر معتبر بود، وگرنه وزنِ پیش‌فرضِ پنل */
+  let g = Number(weightGrams);
+  if (!isFinite(g) || g <= 0) g = Number(pc.weightGrams) || 500;
+  g = Math.max(1, Math.min(50000, Math.round(g)));
   let costRial = 0, tierNote = '';
   const tier = t.tiers.find(function (x) { return g <= x.maxG; });
   if (tier) {
@@ -277,21 +282,41 @@ async function tariffQuote(env, cfg, province, city, itemsTotal) {
   const buf = Number(pc.bufferPct);
   const buffer = (isFinite(buf) && buf >= 0) ? buf : 5;
   if (buffer > 0) { mult *= 1 + buffer / 100; sur.push('حاشیهٔ احتیاط +' + pxFaNum(buffer) + '٪'); }
+  /* v56 — مالیاتِ بر ارزش افزوده (نرخِ عمومیِ ۱۴۰۵: ۱۰٪)؛ پیش‌فرضِ روشن، با vatPct: 0 خاموش می‌شود */
+  let vat = Number(pc.vatPct);
+  if (!isFinite(vat) || vat < 0) vat = 10;
+  if (vat > 0) { mult *= 1 + vat / 100; sur.push('مالیاتِ ارزش افزوده +' + pxFaNum(vat) + '٪'); }
   const zoneName = { in: 'درون‌استانی', adj: 'برون‌استانیِ همجوار', out: 'برون‌استانیِ غیرهمجوار' }[zone];
   const out = { cost: Math.round(costRial * mult / 10), service: t.label, zone: zoneName };
   out.note = 'تعرفهٔ رسمیِ پست ۱۴۰۵: ' + t.label + '، ' + zoneName + '، ' + tierNote + (sur.length ? '؛ ' + sur.join('، ') : '');
   return out;
 }
 /* هزینهٔ نهاییِ پستِ یک سفارش: سقفِ رایگان بالاتر از همه می‌ماند؛
-   بعدش اگر پستکس روشن بود نرخِ زنده، و در شکستِ هر مرحله نرخ‌نامهٔ پنل. */
-async function shippingFinal(env, cfg, province, city, itemsTotal) {
+   بعدش اگر تعرفه روشن بود نرخِ زنده، و در شکستِ هر مرحله نرخ‌نامهٔ پنل.
+   v56 — items اگر داده شود، وزنِ واقعیِ سبد (وزنِ هر محصول × تعداد +
+   وزنِ بسته‌بندیِ پنل) به موتورِ تعرفه می‌رود؛ محصولِ بی‌وزن در جمع
+   شرکت نمی‌کند و اگر هیچ وزنی در کار نباشد، وزنِ پیش‌فرضِ پنل. */
+async function cartWeightGrams(env, items) {
+  if (!items || !items.length) return null;
+  const products = await productsCfg(env);
+  const pack = Number((await siteCfg(env)).postex && (await siteCfg(env)).postex.packagingGrams) || 0;
+  let w = pack, any = false;
+  for (const it of items) {
+    const p = products.filter(x => x.id === it.id)[0];
+    const pw = p && Number(p.weightGrams);
+    if (isFinite(pw) && pw > 0) { w += pw * Math.max(1, Number(it.qty) || 1); any = true; }
+  }
+  return any ? w : null;
+}
+async function shippingFinal(env, cfg, province, city, itemsTotal, items) {
   const base = shippingCost(cfg, province, city, itemsTotal);
   const r = cfg && cfg.shippingRates;
   if (r && r.enabled && r.freeAbove && Number(itemsTotal) >= Number(r.freeAbove)) return base;
   try {
-    const live = await tariffQuote(env, cfg, province, city, itemsTotal);
+    const w = items ? await cartWeightGrams(env, items) : null;
+    const live = await tariffQuote(env, cfg, province, city, itemsTotal, w);
     if (live && live.cost > 0) return live.cost;
-  } catch (e) { /* پستکس در دسترس نیست: نرخ‌نامهٔ پنل */ }
+  } catch (e) { /* تعرفه در دسترس نیست: نرخ‌نامهٔ پنل */ }
   return base;
 }
 
@@ -382,9 +407,10 @@ async function priceItems(env, rawItems, buyer) {
   }
   if (!out.length) return { error: 'سبدِ خالی است' };
   const b = buyer || {};
-  /* v44 — هزینهٔ پست: اگر پستکس روشن باشد نرخِ زنده، وگرنه نرخ‌نامهٔ پنل
-     (shippingFinal سقفِ رایگان و fallback را خودش مدیریت می‌کند) */
-  const shipping = await shippingFinal(env, cfg, b.province, b.city, itemsTotal);
+  /* v44 — هزینهٔ پست: اگر تعرفه روشن باشد نرخِ زنده، وگرنه نرخ‌نامهٔ پنل
+     (shippingFinal سقفِ رایگان و fallback را خودش مدیریت می‌کند)
+     v56 — اقلام هم می‌رود تا وزنِ واقعیِ سبد در تعرفه لحاظ شود */
+  const shipping = await shippingFinal(env, cfg, b.province, b.city, itemsTotal, out);
   return { items: out, itemsTotal: itemsTotal, shipping: shipping };
 }
 
@@ -773,23 +799,25 @@ export default {
         return json({ ok: true, publicKey: PUSH_PUBLIC_KEY }, 200, origin);
       }
 
-      /* ---------- v55: نرخِ ارسال از تعرفهٔ رسمیِ پست — عمومی، فقطخواندنی ----------
+      /* ---------- v55/v56: نرخِ ارسال از تعرفهٔ رسمیِ پست — عمومی، فقطخواندنی ----------
          پارامترها: province، city (نامِ فارسیِ همان که فرمِ خرید می‌فرستد)
-         و total (جمعِ کالاها به تومان). جواب: نرخِ پنل و اگر تعرفهٔ
-         روشن باشد نرخِ محاسبه‌شدهٔ داخلی؛ هر شکست بی‌صدا به نرخ‌نامه
-         برمی‌گردد. هیچ API بیرونی‌ای در کار نیست. */
+         و total (جمعِ کالاها به تومان) و weight (وزنِ سبد به گرم، اختیاری؛
+         v56). جواب: نرخِ پنل و اگر تعرفهٔ روشن باشد نرخِ محاسبه‌شدهٔ
+         داخلی؛ هر شکست بی‌صدا به نرخ‌نامه برمی‌گردد. هیچ API بیرونی‌ای
+         در کار نیست. */
       if (path === '/api/shipping/quote' && request.method === 'GET') {
         const cfg = await siteCfg(env);
         const province = url.searchParams.get('province') || '';
         const city = url.searchParams.get('city') || '';
         const total = Number(url.searchParams.get('total')) || 0;
+        const weight = Number(url.searchParams.get('weight')) || 0;
         const panel = shippingCost(cfg, province, city, total);
         const r = cfg && cfg.shippingRates;
         const free = !!(r && r.enabled && r.freeAbove && total >= Number(r.freeAbove));
         let live = null;
         let liveReason = null;
         if (!free) {
-          try { live = await tariffQuote(env, cfg, province, city, total); }
+          try { live = await tariffQuote(env, cfg, province, city, total, weight); }
           catch (e) {
             live = null;
             /* دلیلِ «نرخ نیامد» در جواب می‌آید (بدونِ هیچ رازِ حساس)؛

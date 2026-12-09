@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v55';
+  window.__panelVersion = 'v56';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -579,6 +579,7 @@
     document.getElementById('editorTitle').textContent = idx === null ? 'محصولِ جدید' : 'ویرایشِ «' + p.name + '»';
     set('f-name', p.name); set('f-category', p.category); set('f-badge', p.badge);
     set('f-price', p.price ? R.faG(p.price) : ''); set('f-oldPrice', p.oldPrice ? R.faG(p.oldPrice) : '۰');
+    set('f-weight', p.weightGrams ? R.faG(p.weightGrams) : '');   /* v56 — وزنِ هر واحد (گرم) */
     set('f-desc', p.desc); set('f-fabric', p.fabric); set('f-art', p.art || '');
     set('f-cover1', (p.cover && p.cover[0]) || ''); set('f-cover2', (p.cover && p.cover[1]) || '');
     var c1 = document.getElementById('f-cover1c'), c2 = document.getElementById('f-cover2c');
@@ -612,6 +613,9 @@
     p.badge = get('f-badge');
     p.price = Number(R.normDigits(get('f-price')).replace(/[^\d]/g, '')) || 0;
     p.oldPrice = Number(R.normDigits(get('f-oldPrice')).replace(/[^\d]/g, '')) || 0;
+    /* v56 — وزنِ هر واحد (گرم): برایِ هزینهٔ ارسالِ تعرفه‌ایِ دقیق؛ خالی = بدونِ وزن */
+    var wv = Number(R.normDigits(get('f-weight')).replace(/[^\d]/g, ''));
+    if (isFinite(wv) && wv > 0) p.weightGrams = wv; else delete p.weightGrams;
     p.desc = get('f-desc');
     p.fabric = get('f-fabric');
     p.art = get('f-art');
@@ -1039,9 +1043,11 @@
     set('px-service', p.service === 'base' ? 'base' : 'pishtaz');
     set('px-origin-prov', p.originProvince || 'اصفهان');
     set('px-weight', p.weightGrams || 500);
+    set('px-packaging', (p.packagingGrams != null ? p.packagingGrams : 50));
     set('px-buffer', (p.bufferPct != null ? p.bufferPct : 5));
     var w = document.getElementById('px-wide'); if (w) w.checked = p.surchargeWide !== false;
     var m = document.getElementById('px-metro'); if (m) m.checked = p.surchargeMetro !== false;
+    var v = document.getElementById('px-vat'); if (v) v.checked = p.vatPct !== 0;   /* v56 — پیش‌فرضِ روشن */
   }
   function savePostex() {
     data.site.postex = data.site.postex || {};
@@ -1050,10 +1056,13 @@
     p.service = get('px-service') === 'base' ? 'base' : 'pishtaz';
     p.originProvince = get('px-origin-prov') || 'اصفهان';
     p.weightGrams = Math.max(100, Number(R.normDigits(get('px-weight'))) || 500);
+    var pk = Number(R.normDigits(get('px-packaging')));
+    p.packagingGrams = (isFinite(pk) && pk >= 0) ? pk : 50;
     var b = Number(R.normDigits(get('px-buffer')));
     p.bufferPct = (isFinite(b) && b >= 0 && b <= 50) ? b : 5;
     var w = document.getElementById('px-wide'); p.surchargeWide = !!(w && w.checked);
     var m = document.getElementById('px-metro'); p.surchargeMetro = !!(m && m.checked);
+    var v = document.getElementById('px-vat'); p.vatPct = (v && v.checked) ? 10 : 0;   /* v56 */
     saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'تنظیماتِ هزینهٔ ارسال ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
