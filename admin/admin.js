@@ -1061,11 +1061,23 @@
       }
       return NinaAPI.adminPostexTest(adminToken()).then(function (r) {
         if (r && r.ok) {
-          if (st) st.textContent = 'اتصال برقرار است ✓ — ' + r.provinces + ' استان، ' +
+          window.__pxBoxes = r.boxes || [];
+          var t = 'اتصال برقرار است ✓ — ' + r.provinces + ' استان، ' +
             r.boxes.length + ' جعبه. شناسهٔ جعبه را از همین فهرست بردار: ' +
             r.boxes.slice(0, 5).map(function (b) {
               return b.id + (b.name ? ' (' + b.name + ')' : '') + (b.dims ? ' ' + b.dims : '');
             }).join('، ') + (r.boxes.length > 5 ? ' …' : '');
+          /* v48 — آزمونِ واقعیِ نرخ: اتصال کافی نیست؛ اگر نرخِ آزمایشی
+             نیامد، دلیلش (شهرِ مبدأ، ابعاد، ردِ درخواست) همین‌جا معلوم می‌شود */
+          if (r.quoteTest) {
+            if (r.quoteTest.ok) {
+              t += ' — نرخِ آزمایشی به ' + (r.quoteTest.dest || 'تهران') + ': ' +
+                R.faG(Math.round(Number(r.quoteTest.cost) || 0)) + ' تومان ✓';
+            } else {
+              t += ' — نرخِ آزمایشی نیامد: ' + (r.quoteTest.error || 'خطا');
+            }
+          }
+          if (st) st.textContent = t;
         } else {
           if (st) st.textContent = (r && r.error) || 'اتصال برقرار نشد.';
         }
@@ -2318,6 +2330,23 @@
     on('saveShipping', 'click', saveShipping);
     on('savePostex', 'click', savePostex);
     on('postexTest', 'click', testPostex);
+    /* v48 — با انتخابِ شناسهٔ جعبه، ابعادِ رسمیِ همان جعبه خودکار در فرم
+       می‌نشیند تا ابعادِ پنل هیچ‌وقت با جعبهٔ پستکس ناسازگار نشود */
+    on('px-box', 'input', function () {
+      var boxes = window.__pxBoxes || [];
+      var id = Number(R.normDigits(get('px-box')));
+      for (var i = 0; i < boxes.length; i++) {
+        if (Number(boxes[i].id) === id && boxes[i].dims) {
+          var d = String(boxes[i].dims).split('×');
+          if (d.length === 3) {
+            set('px-len', Number(d[0]) || 20);
+            set('px-wid', Number(d[1]) || 15);
+            set('px-hei', Number(d[2]) || 5);
+          }
+          break;
+        }
+      }
+    });
     on('saveBanners', 'click', saveBanners);
     on('pushEnable', 'click', enablePush);
     on('pushTest', 'click', testPush);

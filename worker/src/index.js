@@ -266,14 +266,56 @@ function pxPickPrice(q) {
   }
   return 0;
 }
+/* v48 — خطایِ گویا: هر دلیلِ «نرخ نیامد» با کدِ دلیل بالا می‌رود تا
+   جوابِ /api/shipping/quote و دکمهٔ آزمایشِ پنل بگویند دقیقاً چرا.
+   قبلاً همهٔ این شکست‌ها بی‌صدا null می‌شدند و عیب‌یابی ممکن نبود. */
+function pxErr(reason, msg) {
+  const e = new Error(msg);
+  e.reason = reason;
+  return e;
+}
+/* v48 — فهرستِ جعبه‌هایِ پستکس با ابعادِ رسمی (کشِ ۲۴ ساعته). درخواستِ
+   نرخ باید با ابعادِ خودِ جعبهٔ انتخابی برود؛ قبلاً ابعادِ تایپ‌شدهٔ
+   پنل (مثلاً ۲۰×۱۵×۵) با جعبهٔ ۴ (۱۰×۱۰×۱۵) فرستاده می‌شد و پستکس
+   چنین درخواستی را نپذیرفته بود — ناسازگاریِ ابعاد از کلِ مسیر حذف می‌شود. */
+let pxBoxCache = { at: 0, list: null };
+async function pxBoxes(env) {
+  if (pxBoxCache.list && Date.now() - pxBoxCache.at < 24 * 3600000) return pxBoxCache.list;
+  const data = await postexFetch(env, '/api/v1/common/boxes');
+  const arr = Array.isArray(data) ? data
+    : (data && (data.data || data.boxes || data.result || data.items)) || [];
+  const list = arr.map(function (b) {
+    return {
+      id: b.id != null ? b.id : b.box_type_id,
+      length: Number(b.length) || 0,
+      width: Number(b.width) || 0,
+      height: Number(b.height) || 0,
+      weight: Number(b.max_weight != null ? b.max_weight : b.weight) || 0
+    };
+  }).filter(function (b) { return b.id != null; });
+  if (list.length) pxBoxCache = { at: Date.now(), list: list };
+  return pxBoxCache.list;
+}
 async function postexQuote(env, cfg, province, city, itemsTotal) {
   const pc = cfg && cfg.postex;
-  if (!pc || !pc.enabled || !env.POSTEX_TOKEN) return null;
+  if (!pc || !pc.enabled || !env.POSTEX_TOKEN) throw pxErr('postex_off', 'نرخِ زندهٔ پست خاموش است');
   const map = await pxCityMap(env);
-  if (!map) return null;
+  if (!map || !Object.keys(map).length) throw pxErr('cities_empty', 'فهرستِ شهرهایِ پستکس خالی آمد');
   const from = map[normFa(pc.fromCity || '')];
+  if (!from) throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد؛ نامِ شهرِ انبار را در پنل چک کن');
   const to = map[normFa(city)];
-  if (!from || !to) return null;
+  if (!to) throw pxErr('to_city_not_found', 'شهرِ مقصدِ «' + (city || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد');
+  let dims = { length: Number(pc.lenCm) || 20, width: Number(pc.widCm) || 15, height: Number(pc.heiCm) || 5, weight: Number(pc.weightGrams) || 500 };
+  try {
+    const boxes = await pxBoxes(env);
+    const box = boxes && boxes.find(function (b) { return Number(b.id) === Number(pc.boxId); });
+    if (box && box.length && box.width) {
+      dims.length = box.length;
+      dims.width = box.width;
+      if (box.height) dims.height = box.height;
+      if (box.weight) dims.weight = box.weight;
+    }
+  } catch (e) { /* فهرستِ جعبه‌ها نیامد: ابعادِ پنل */ }
   const body = {
     collection_type: pc.collectionType || 'postex_drop_off',
     from_city_code: from.code,
@@ -281,16 +323,17 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
       to_city_code: to.code,
       parcel_properties: {
         box_type_id: Number(pc.boxId) || 1,
-        length: Number(pc.lenCm) || 20,
-        width: Number(pc.widCm) || 15,
-        height: Number(pc.heiCm) || 5,
-        total_weight: Number(pc.weightGrams) || 500,
+        length: dims.length,
+        width: dims.width,
+        height: dims.height,
+        total_weight: dims.weight,
         total_value: Math.max(0, Number(itemsTotal) || 0) * 10   /* تومان → ریال */
       }
     }]
   };
   const data = await postexFetch(env, '/api/v1/shipping/quotes',
     { method: 'POST', body: JSON.stringify(body) });
+  if (!data) throw pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
   const arr = Array.isArray(data) ? data
     : (data && (data.data || data.quotes || data.result || data.items)) || [];
   let best = null;
@@ -299,7 +342,7 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
     if (!p) continue;
     if (!best || p < best._p) best = Object.assign({ _p: p }, q);
   }
-  if (!best) return null;
+  if (!best) throw pxErr('no_price', 'پستکس جواب داد ولی هیچ قیمتی در آن خوانده نشد');
   return {
     cost: Math.round(best._p / 10),   /* ریال → تومان */
     courier: best.courier_code || (best.courier && best.courier.courier_code) || '',
@@ -543,6 +586,8 @@ export function __resetCaches() {
   cfgCache = { at: 0, data: null }; prodCache = { at: 0, list: null };
   /* v44 — کش‌هایِ پستکس هم پاک شوند (سبکِ هدر و فهرستِ شهرها) */
   pxAuthStyle = ''; pxCityCache = { at: 0, map: null };
+  /* v48 — کشِ جعبه‌ها و مدارشکن هم پاک شوند */
+  pxBoxCache = { at: 0, list: null }; pxDownUntil = 0;
 }
 /* اعلانِ پس‌زمینه: جوابِ درخواست را نگه نمی‌دارد */
 function pushLater(ctx, env, title, text, url) {
@@ -811,11 +856,23 @@ export default {
         const r = cfg && cfg.shippingRates;
         const free = !!(r && r.enabled && r.freeAbove && total >= Number(r.freeAbove));
         let live = null;
+        let liveReason = null;
         if (!free) {
           try { live = await postexQuote(env, cfg, province, city, total); }
-          catch (e) { live = null; }
+          catch (e) {
+            live = null;
+            /* v48 — دلیلِ «نرخ نیامد» در جواب می‌آید (بدونِ هیچ رازِ حساس)؛
+               پستکسِ خاموش دلیل نیست، حالتِ عادی است و گزارش نمی‌شود.
+               خطاهایِ postexFetch (قطعیِ شبکه، وضعیتِ HTTP) reason ندارند؛
+               پیامِ خودشان دلیلِ گویا است و همان می‌رود */
+            if (e && e.reason !== 'postex_off') {
+              liveReason = (e && e.message) || String((e && e.reason) || 'خطا');
+            }
+          }
         }
-        return json({ ok: true, free: free, panel: panel, live: free ? null : live }, 200, origin);
+        const outQ = { ok: true, free: free, panel: panel, live: free ? null : live };
+        if (liveReason) outQ.liveReason = liveReason;
+        return json(outQ, 200, origin);
       }
 
       /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
@@ -915,6 +972,35 @@ export default {
             }).filter(function (b) { return b.id != null; });
             const out = { ok: true, provinces: pArr.length, boxes: boxList, authStyle: pxAuthStyle || 'bearer' };
             if (bad) out.note = 'بخشی از جوابِ پستکس ناقص آمد: ' + (bad.reason && bad.reason.message ? bad.reason.message : 'خطا');
+            /* v48 — ابعادِ رسمیِ جعبه‌ها در کش می‌ماند تا درخواستِ نرخ با
+               همان ابعاد برود، نه با اعدادِ تایپ‌شدهٔ پنل */
+            if (boxList.length) {
+              pxBoxCache = { at: Date.now(), list: boxList.map(function (b) {
+                const d = String(b.dims || '').split('×');
+                return { id: b.id, length: Number(d[0]) || 0, width: Number(d[1]) || 0, height: Number(d[2]) || 0, weight: 0 };
+              }) };
+            }
+            /* v48 — آزمونِ واقعیِ نرخ: اتصالِ سالم کافی نیست؛ اگر شهرِ مبدأ
+               یا ابعاد رد شود، خرید بی‌صدا به نرخ‌نامهٔ پنل برمی‌گشته و
+               هیچ‌کس نمی‌فهمید. حالا همین‌جا یک نرخِ آزمایشی گرفته می‌شود
+               و اگر نیامد، دلیلِ دقیقش در پیامِ دکمه می‌آید. */
+            try {
+              const cfgT = await siteCfg(env);
+              if (cfgT && cfgT.postex && cfgT.postex.enabled) {
+                const dest = normFa(cfgT.postex.fromCity || '') === normFa('تهران') ? 'کرج' : 'تهران';
+                out.quoteTest = await Promise.race([
+                  postexQuote(env, cfgT, '', dest, 500000).then(function (q) {
+                    return q && q.cost > 0 ? { ok: true, cost: q.cost, dest: dest }
+                      : { ok: false, error: 'نرخ نیامد' };
+                  }, function (e) {
+                    return { ok: false, error: (e && e.message) || 'خطا' };
+                  }),
+                  new Promise(function (res) {
+                    setTimeout(function () { res({ ok: false, error: 'آزمونِ نرخ بیش از ۸ ثانیه طول کشید؛ دکمه را دوباره بزن' }); }, 8000);
+                  })
+                ]);
+              }
+            } catch (eQ) { out.quoteTest = { ok: false, error: (eQ && eQ.message) || 'خطا' }; }
             return json(out, 200, origin);
           } catch (e) {
             return json({ ok: false, error: 'پستکس جواب نداد: ' + (e && e.message ? e.message : 'خطا') }, 200, origin);
