@@ -87,12 +87,13 @@
   },
   "postex": {
     "enabled": true,
-    "fromCity": "کاشان",
+    "fromCity": "اصفهان",
     "collectionType": "pick_up",
     "weightGrams": 500,
     "lenCm": 20,
     "widCm": 15,
     "heiCm": 5,
-    "boxId": 1
+    "boxId": 4,
+    "fromCityFallback": ""
   }
 }
