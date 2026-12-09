@@ -388,25 +388,38 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
      رشته‌ها و عددهایِ کوتاهش را برمی‌داریم و سرِ فهرستِ کاندیدها
      می‌گذاریم. شکستش بی‌اهمیت است (فهرستِ خالی). کشِ ۲۴ ساعته. */
   let learned = [];
+  let pmInfo = '';   /* v54 — برایِ تشخیص: جوابِ خام یا خطایِ payment-methods در پیامِ خطا می‌آید */
   try {
     if (pxPayTypesCache && Date.now() - pxPayTypesCache.at < 86400000) {
       learned = pxPayTypesCache.list;
+      pmInfo = 'از کش: ' + JSON.stringify(learned).slice(0, 200);
     } else {
       const pm = await postexFetch(env, '/api/v1/common/payment-methods', { method: 'GET' });
-      const list = [];
-      (function walk(v) {
-        if (v == null || list.length >= 12) return;
-        if (typeof v === 'string') { const s = v.trim(); if (s && s.length <= 24 && list.indexOf(s) === -1) list.push(s); return; }
-        if (typeof v === 'number') { if (list.indexOf(v) === -1) list.push(v); return; }
-        if (Array.isArray(v)) { v.forEach(walk); return; }
-        if (typeof v === 'object') Object.values(v).forEach(walk);
-      })(pm);
-      if (list.length) { learned = list; pxPayTypesCache = { at: Date.now(), list: list }; }
+      if (!pm) {
+        pmInfo = 'جوابِ payment-methods خالی/ناخوانا بود';
+      } else {
+        const list = [];
+        (function walk(v) {
+          if (v == null || list.length >= 12) return;
+          if (typeof v === 'string') { const s = v.trim(); if (s && s.length <= 24 && list.indexOf(s) === -1) list.push(s); return; }
+          if (typeof v === 'number') { if (list.indexOf(v) === -1) list.push(v); return; }
+          if (Array.isArray(v)) { v.forEach(walk); return; }
+          if (typeof v === 'object') Object.values(v).forEach(walk);
+        })(pm);
+        if (list.length) { learned = list; pxPayTypesCache = { at: Date.now(), list: list }; }
+        pmInfo = JSON.stringify(pm).replace(/\s+/g, ' ').slice(0, 400);
+      }
     }
-  } catch (e) { learned = []; }
+  } catch (e) { pmInfo = 'خطایِ payment-methods: ' + ((e && e.message) || 'نامشخص'); }
   /* مقالهٔ خودِ پستکس: پیش‌کرایه، پس‌کرایه، پرداختِ در محل (cod)،
-     ارسالِ رایگان و خریدوفروشِ امن (امنیتیو). */
-  const PAY_TYPES = learned.concat(['prepaid', 'پیشکرایه', 1, 'PrePaid', 'postpaid', 'cod', 'free', 'amniato']);
+     ارسالِ رایگان و خریدوفروشِ امن (امنیتیو) — با املاهایِ رایجِ مختلف. */
+  const PAY_TYPES = learned.concat([
+    'prepaid', 'PREPAID', 'PrePaid', 'Prepaid', 'pre_pay', 'PrePay',
+    'postpaid', 'POSTPAID', 'PostPaid', 'Postpaid', 'post_pay', 'PostPay',
+    'cod', 'COD', 'Cod', 'پیشکرایه', 'پیش‌کرایه', 'پیش کرایه',
+    'پسکرایه', 'پس‌کرایه', 'پس کرایه', 'پرداخت در محل', 'امنیتیو', 'امنیتو',
+    1, 2, 3, 4, 5, 6, 'free', 'FREE', 'Free'
+  ]);
   const candidates = (payTypeCache !== null && PAY_TYPES.indexOf(payTypeCache) !== -1)
     ? [payTypeCache].concat(PAY_TYPES.filter(function (t) { return t !== payTypeCache; }))
     : PAY_TYPES;
@@ -440,7 +453,14 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
     lastPayErr = pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
   }
   if (!data) {
-    if (lastPayErr) throw lastPayErr;
+    if (lastPayErr) {
+      /* v54 — تشخیص: اگر هیچ مقداری پذیرفته نشد، فهرستِ امتحان‌شده‌ها،
+         جوابِ خامِ payment-methods و آخرین خطایِ پستکس همه در پیام می‌آیند
+         تا از پیامِ دکمهٔ پنل معلوم شود پستکس دقیقاً چه می‌خواهد. */
+      lastPayErr.message = '[v54] امتحان‌شده‌ها: ' + JSON.stringify(candidates).slice(0, 260) +
+        ' | payment-methods: ' + pmInfo + ' | ' + lastPayErr.message;
+      throw lastPayErr;
+    }
     throw pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
   }
   const arr = Array.isArray(data) ? data
