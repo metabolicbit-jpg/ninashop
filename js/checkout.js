@@ -60,11 +60,13 @@
         '<h3>' + R.icon('bag') + ' سبدِ تو</h3>' +
         '<div class="cart-lines">' + (rows || '<p class="hint">محصولی در سبد نیست.</p>') + '</div>' +
         '<div class="sum-row"><span>جمعِ کالاها</span><b>' + R.faPrice(itemsTotal) + ' تومان</b></div>' +
-        '<div class="sum-row" id="shipRow"><span>هزینهٔ ارسال</span><b id="shipVal">' + shipTxt + '</b></div>' +
+        '<div class="sum-row" id="shipRow"><span>هزینهٔ ارسال (علی‌الحساب)</span><b id="shipVal">' + shipTxt + '</b></div>' +
         /* v43 — جمعِ کل بعد از همهٔ ردیف‌ها: کالاها + هزینهٔ ارسال */
         '<div class="sum-row sum-total"><span>مبلغِ قابلِ پرداخت</span><b id="grandVal">' +
           R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان</b></div>' +
-        '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).' + freeHint + '</p>' +
+        /* v55 — شفافیتِ هزینهٔ ارسالِ علی‌الحساب (الزامِ اعلامِ هزینه پیش از معامله) */
+        '<p class="hint" id="shipNote">' + R.icon('info') + ' هزینهٔ ارسال بر پایهٔ تعرفهٔ رسمیِ پست (۱۴۰۵) به‌صورتِ علی‌الحساب محاسبه می‌شود؛ اگر هزینهٔ نهاییِ پست کمتر از این رقم باشد، مابه‌التفاوت به تو عودت داده می‌شود.' + freeHint + '</p>' +
+        '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).</p>' +
       '</div>' +
       '<div class="panel-card">' +
         '<h3>' + R.icon('pen') + ' اطلاعاتِ ارسال</h3>' +

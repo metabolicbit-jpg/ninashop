@@ -354,12 +354,16 @@ globalThis.__userRow = null;
 globalThis.__sessionRow = null;
 globalThis.__myOrders = null;
 
-/* ۱۵: هزینهٔ پست بر اساسِ استان/شهر (v41) */
-check('سفارشِ تهران → پستِ نرخِ تهران در pricing', j1.pricing && j1.pricing.shipping === (site.shippingRates && site.shippingRates.byProvince['تهران']), JSON.stringify(j1.pricing));
+/* ۱۵: هزینهٔ پست (v41 نرخ‌نامهٔ پنل + v55 تعرفهٔ رسمی) */
+/* v55 — با تعرفهٔ روشن (پیکربندیِ واقعیِ site.json)، هزینهٔ پستِ سفارشِ تهران
+   از تعرفهٔ رسمی می‌آید: غیرهمجوارِ ۵۰۰ گرمِ پیشتاز ۹۰۰۰۰۰ ریال × ۱٫۲ (کلانشهر) × ۱٫۰۵ (حاشیه) ÷ ۱۰ */
+check('سفارشِ تهران → پستِ تعرفه‌ایِ تهران در pricing (۱۱۳۴۰۰)', j1.pricing && j1.pricing.shipping === 113400, JSON.stringify(j1.pricing));
 
-/* نرخِ متفاوتِ استان و شهر، سقفِ رایگان، و مقدم‌بودنِ شهر بر استان */
+/* نرخِ متفاوتِ استان و شهر، سقفِ رایگان، و مقدم‌بودنِ شهر بر استان
+   (اینجا تعرفه را خاموش می‌کنیم تا منطقِ نرخ‌نامهٔ پنل جدا آزموده شود) */
 __resetCaches();
 const siteShip = Object.assign({}, site, {
+  postex: { enabled: false },
   shippingRates: { enabled: true, default: 100000, freeAbove: 2000000,
     byProvince: { 'تهران': 45000, 'فارس': 80000 }, byCity: { 'نجف‌آباد': 70000 } }
 });
@@ -383,7 +387,7 @@ check('استانِ بدونِ نرخ → پیش‌فرضِ ۱۰۰ هزار', aw
 check('بالای سقفِ رایگان → پستِ صفر', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'فارس', city: 'شیراز' }, [{ id: products[0].id, qty: 20 }]) === 0);
 check('نویسه‌های عربی/فاصلهٔ اضافه هم می‌خورند (نجف‌آباد بدونِ نیم‌فاصله)', await shipOf({ name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف آباد' }) === 70000);
 __resetCaches();
-const siteFlat = Object.assign({}, site, { shippingRates: { enabled: false, default: 999 } });
+const siteFlat = Object.assign({}, site, { postex: { enabled: false }, shippingRates: { enabled: false, default: 999 } });
 globalThis.fetch = async (url) => {
   const u = String(url);
   const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(siteFlat);
@@ -436,252 +440,121 @@ check('اعلانِ آزمایشی بدونِ کلیدِ خصوصی → با پ�
   rpt.status === 200 && jpt.ok && jpt.result && jpt.result.sent === 0 && jpt.result.skipped, JSON.stringify(jpt));
 globalThis.__pushSubs = null;
 
-/* ۱۷: پستکس — نرخِ زندهٔ پست (v44) */
-const sitePostex = Object.assign({}, site, {
-  postex: { enabled: true, fromCity: 'تهران', collectionType: 'postex_drop_off',
-            boxId: 1, weightGrams: 500, lenCm: 20, widCm: 15, heiCm: 5 },
+/* ۱۷: هزینهٔ ارسال — تعرفهٔ رسمیِ پست ۱۴۰۵ (v55) */
+const siteTariff = Object.assign({}, site, {
+  postex: { enabled: true, service: 'pishtaz', originProvince: 'اصفهان',
+            weightGrams: 500, bufferPct: 5, surchargeWide: true, surchargeMetro: true },
   shippingRates: { enabled: true, default: 100000, freeAbove: 2000000,
     byProvince: { 'تهران': 45000, 'فارس': 80000 }, byCity: { 'نجف‌آباد': 70000 } }
 });
-const postexCalls = [];
-function mockWithPostex(mode) {
-  return async (url, init) => {
+function mockWithSite(cfgObj) {
+  return async (url) => {
     const u = String(url);
-    if (u.includes('postex.ir')) {
-      postexCalls.push({ u: u, method: (init && init.method) || 'GET', body: (init && init.body) || null });
-      if (mode === 'down') return null;                       /* شبکه به پستکس نمی‌رسد */
-      if (mode === 'authfail') return new Response('unauthorized', { status: 401 });
-      if (mode === 'bad400' && u.includes('/shipping/quotes')) {
-        return new Response(JSON.stringify({ message: 'box_type_id نامعتبر است' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
-      }
-      if (u.includes('/shipping/quotes')) {
-        /* v52.2 — مثلِ پستکسِ واقعی: paymentType اجباری است و فقط «prepaid» را می‌پذیرد */
-        let pb = null; try { pb = JSON.parse((init && init.body) || '{}'); } catch (e) {}
-        const pt = pb && pb.parcels && pb.parcels[0] && pb.parcels[0].paymentType;
-        if (pt === undefined || pt === null) {
-          return new Response(JSON.stringify({ errors: { 'Parcels[0].PaymentType': ['The PaymentType field is required.'] } }),
-            { status: 400, headers: { 'Content-Type': 'application/json' } });
-        }
-        if (pt !== 'prepaid') {
-          return new Response(JSON.stringify({ errors: { 'Parcels[0].PaymentType': ['The value is not valid.'] } }),
-            { status: 400, headers: { 'Content-Type': 'application/json' } });
-        }
-      }
-      if (u.includes('/locality/cities/all')) {
-        return new Response(JSON.stringify({ data: [
-          { code: 1, name: 'تهران', province: 'تهران' },
-          { code: 2, name: 'کرج', province: 'تهران' },
-          { code: 4, name: 'اصفهان', province: 'اصفهان' },
-          { code: 41, name: 'نجف‌آباد', province: 'اصفهان' },
-          { code: 12, name: 'شیراز', province: 'فارس' }
-        ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      if (u.includes('/shipping/quotes')) {
-        return new Response(JSON.stringify({ data: [
-          { courier_code: 'IR_POST', service_type: 'EXPRESS', price: 180000 },
-          { courier_code: 'IR_POST', service_type: 'STANDARD', price: 120000 }
-        ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      if (u.includes('/locality/provinces')) {
-        return new Response(JSON.stringify({ data: [{ code: 1, name: 'تهران' }] }), { status: 200 });
-      }
-      if (u.includes('/common/boxes')) {
-        return new Response(JSON.stringify({ data: [
-          { id: 1, name: 'جعبهٔ کوچک', length: 10, width: 10, height: 15 }
-        ] }), { status: 200 });
-      }
-      return new Response('{}', { status: 200 });
-    }
-    const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(sitePostex);
+    const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(cfgObj);
     return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
   };
 }
-const envPx = { DB: db, ADMIN_TOKEN: 'test-token', POSTEX_TOKEN: 'px-secret-token' };
+const envPx = { DB: db, ADMIN_TOKEN: 'test-token' };
 
 __resetCaches();
-globalThis.fetch = mockWithPostex('ok');
+globalThis.fetch = mockWithSite(siteTariff);
+/* درون‌استانی: ۷۰۰۰۰۰ ریال × ۱٫۰۵ (استانِ پهناور) × ۱٫۰۵ (حاشیهٔ احتیاط) ÷ ۱۰ = ۷۷۱۷۵ تومان */
 const q1 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('نجف‌آباد') + '&total=300000'), envPx, {});
 const jq1 = await q1.json();
-check('quote پستکس → ارزان‌ترین پیشنهاد، ریال به تومان (۱۲۰۰۰۰ ریال → ۱۲۰۰۰ تومان)',
-  q1.status === 200 && jq1.ok && jq1.live && jq1.live.cost === 12000 && jq1.live.courier === 'IR_POST', JSON.stringify(jq1));
-check('quote پستکس → نرخِ پنل هم در جواب هست (نجف‌آباد: ۷۰ هزار)', jq1.panel === 70000, JSON.stringify(jq1));
-check('quote پستکس → درخواستِ quotes با POST و شهرِ مقصدِ درست فرستاده شد',
-  postexCalls.some(c => c.u.includes('/shipping/quotes') && c.method === 'POST') &&
-  postexCalls.some(c => c.u.includes('/locality/cities/all')), JSON.stringify(postexCalls));
-/* v48 — ابعادِ رسمیِ جعبه جایِ اعدادِ پنل می‌نشیند: جعبهٔ ۱ در پستکسِ شبیه‌سازی‌شده
-   ۱۰×۱۰×۱۵ است ولی ابعادِ پنل ۲۰×۱۵×۵؛ بدنهٔ ارسالی باید ابعادِ جعبه را داشته باشد */
-const qBody = postexCalls.find(c => c.u.includes('/shipping/quotes') && c.body);
-check('quote پستکس → بدنهٔ درخواست با ابعادِ رسمیِ جعبه (۱۰×۱۰×۱۵، نه ۲۰×۱۵×۵)',
-  !!qBody && qBody.body.includes('"length":10') && qBody.body.includes('"width":10') &&
-  qBody.body.includes('"height":15') && !qBody.body.includes('"length":20'), qBody && qBody.body);
-/* v52.2 — فیلدِ اجباریِ PaymentType در بدنهٔ برنده هست */
-check('quote پستکس → بدنهٔ درخواست paymentType دارد',
-  !!qBody && qBody.body.includes('"paymentType":"prepaid"'), qBody && qBody.body);
+check('quote تعرفه‌ای → درون‌استانیِ پیشتاز ۵۰۰ گرم = ۷۷۱۷۵ تومان',
+  q1.status === 200 && jq1.ok && jq1.live && jq1.live.cost === 77175 && jq1.live.zone === 'درون‌استانی', JSON.stringify(jq1));
+check('quote تعرفه‌ای → نرخِ پنل هم در جواب هست (نجف‌آباد: ۷۰ هزار)', jq1.panel === 70000, JSON.stringify(jq1));
+check('quote تعرفه‌ای → note شفاف با «تعرفهٔ رسمیِ پست ۱۴۰۵» و «حاشیهٔ احتیاط +۵٪»',
+  typeof jq1.note === 'string' && jq1.note.includes('تعرفهٔ رسمیِ پست ۱۴۰۵') && jq1.note.includes('حاشیهٔ احتیاط +۵٪'), jq1.note);
 
-/* سفارش: قیمتِ نهایی با نرخِ زندهٔ پستکس */
+/* همجوار: قم ۸۰۰۰۰۰ × ۱٫۰۵ ÷ ۱۰ = ۸۴۰۰۰ */
+const q2 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('قم') + '&city=' + encodeURIComponent('قم') + '&total=300000'), envPx, {});
+const jq2 = await q2.json();
+check('quote تعرفه‌ای → همجوارِ قم = ۸۴۰۰۰ تومان', jq2.live && jq2.live.cost === 84000 && jq2.live.zone === 'برون‌استانیِ همجوار', JSON.stringify(jq2));
+
+/* غیرهمجوار + کلانشهر: تهران ۹۰۰۰۰۰ × ۱٫۲ × ۱٫۰۵ ÷ ۱۰ = ۱۱۳۴۰۰ */
+const q3 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('تهران') + '&city=' + encodeURIComponent('تهران') + '&total=190000'), envPx, {});
+const jq3 = await q3.json();
+check('quote تعرفه‌ای → غیرهمجوارِ تهران با +۲۰٪ کلانشهر = ۱۱۳۴۰۰ تومان',
+  jq3.live && jq3.live.cost === 113400 && jq3.live.zone === 'برون‌استانیِ غیرهمجوار' &&
+  typeof jq3.note === 'string' && jq3.note.includes('کلانشهر +۲۰٪'), JSON.stringify(jq3));
+
+/* استانِ پهناورِ دیگر: فارس همجوارِ اصفهان است؛ ۸۰۰۰۰۰ × ۱٫۰۵ × ۱٫۰۵ ÷ ۱۰ = ۸۸۲۰۰ */
+const q4 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('شیراز') + '&total=300000'), envPx, {});
+const jq4 = await q4.json();
+check('quote تعرفه‌ای → فارس (همجوار + پهناور) = ۸۸۲۰۰ تومان', jq4.live && jq4.live.cost === 88200, JSON.stringify(jq4));
+
+/* مازادِ کیلوگرمیِ پیشتاز: ۱۵۰۰ گرم = ۱۰۰۰۰۰۰ + ۱۷۵۰۰۰ (غیرهمجوار)؛ تهران: ×۱٫۲۶ ÷ ۱۰ = ۱۴۸۰۵۰ */
+__resetCaches();
+siteTariff.postex.weightGrams = 1500;
+globalThis.fetch = mockWithSite(siteTariff);
+const q5 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('تهران') + '&city=' + encodeURIComponent('تهران') + '&total=190000'), envPx, {});
+const jq5 = await q5.json();
+check('quote تعرفه‌ای → ۱۵۰۰ گرم با مازادِ کیلوگرمی = ۱۴۸۰۵۰ تومان',
+  jq5.live && jq5.live.cost === 148050 && typeof jq5.note === 'string' && jq5.note.includes('مازاد'), JSON.stringify(jq5));
+siteTariff.postex.weightGrams = 500;
+
+/* پستِ پایه بالایِ ۲ کیلو → weight_over → نرخِ پنل با liveReason گویا */
+__resetCaches();
+siteTariff.postex.service = 'base';
+siteTariff.postex.weightGrams = 2500;
+globalThis.fetch = mockWithSite(siteTariff);
+const q6 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('قم') + '&city=' + encodeURIComponent('قم') + '&total=300000'), envPx, {});
+const jq6 = await q6.json();
+check('پستِ پایه ۲٫۵ کیلو → live:null و liveReason با «۲ کیلوگرم»',
+  jq6.live === null && typeof jq6.liveReason === 'string' && jq6.liveReason.includes('۲ کیلوگرم'), JSON.stringify(jq6));
+siteTariff.postex.service = 'pishtaz';
+siteTariff.postex.weightGrams = 500;
+
+/* استانِ خالی → liveReason گویا، نه نرخِ اشتباه */
+__resetCaches();
+globalThis.fetch = mockWithSite(siteTariff);
+const q7 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=&city=&total=300000'), envPx, {});
+const jq7 = await q7.json();
+check('استانِ خالی → live:null و liveReason با «استان»', jq7.live === null &&
+  typeof jq7.liveReason === 'string' && jq7.liveReason.includes('استان'), JSON.stringify(jq7));
+
+/* سفارش: هزینهٔ نهاییِ pricing = نرخِ تعرفه‌ایِ درون‌استانی */
 const rOpx = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
   method: 'POST', headers: H,
   body: JSON.stringify({ items: [{ id: products[0].id, qty: 1 }], buyer: { name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف‌آباد' } })
 }), envPx, {});
 const jOpx = await rOpx.json();
-check('سفارش با پستکسِ روشن → هزینهٔ پستِ pricing = نرخِ زنده (۱۲۰۰۰)', jOpx.pricing && jOpx.pricing.shipping === 12000, JSON.stringify(jOpx.pricing));
+check('سفارش با تعرفهٔ روشن → هزینهٔ پستِ pricing = ۷۷۱۷۵', jOpx.pricing && jOpx.pricing.shipping === 77175, JSON.stringify(jOpx.pricing));
 
-/* سقفِ رایگان بالاتر از پستکس می‌ماند */
+/* سقفِ رایگان بالاتر از تعرفه می‌ماند */
 const qFree = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('شیراز') + '&total=2000000'), envPx, {});
 const jqFree = await qFree.json();
 check('بالای سقفِ رایگان → free:true و live:null', qFree.status === 200 && jqFree.free === true && jqFree.live === null, JSON.stringify(jqFree));
 
-/* پستکس در دسترس نیست → بی‌صدا به نرخ‌نامهٔ پنل برمی‌گردد */
+/* تعرفهٔ خاموش → نرخِ پنل، بدونِ liveReason (حالتِ عادی، گزارش نمی‌شود) */
 __resetCaches();
-globalThis.fetch = mockWithPostex('down');
-const qDown = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('نجف‌آباد') + '&total=300000'), envPx, {});
-const jqDown = await qDown.json();
-check('پستکس قطع → live:null و نرخِ پنل (۷۰ هزار) در جواب', qDown.status === 200 && jqDown.live === null && jqDown.panel === 70000, JSON.stringify(jqDown));
-check('پستکس قطع → liveReason می‌گوید چرا نرخ نیامد', typeof jqDown.liveReason === 'string' && jqDown.liveReason.length > 0, JSON.stringify(jqDown));
-const rDown = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
-  method: 'POST', headers: H,
-  body: JSON.stringify({ items: [{ id: products[0].id, qty: 1 }], buyer: { name: 'سارا', phone: '09123456789', address: 'آدرسِ کاملِ تست', province: 'اصفهان', city: 'نجف‌آباد' } })
-}), envPx, {});
-const jDown = await rDown.json();
-check('پستکس قطع → سفارش با نرخِ پنل ثبت می‌شود (۷۰ هزار)', jDown.pricing && jDown.pricing.shipping === 70000, JSON.stringify(jDown.pricing));
+const sitePxOff = Object.assign({}, site, { postex: { enabled: false },
+  shippingRates: siteTariff.shippingRates });
+globalThis.fetch = mockWithSite(sitePxOff);
+const qOff = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('نجف‌آباد') + '&total=300000'), envPx, {});
+const jqOff = await qOff.json();
+check('تعرفهٔ خاموش → live:null، نرخِ پنل (۷۰ هزار)، بدونِ liveReason',
+  qOff.status === 200 && jqOff.live === null && jqOff.panel === 70000 && !jqOff.liveReason, JSON.stringify(jqOff));
 
-/* هدرِ احراز هویت پذیرفته نمی‌شود → همان fallback */
+/* پنلِ مدیر: وضعیت و آزمایشِ موتورِ تعرفه */
 __resetCaches();
-globalThis.fetch = mockWithPostex('authfail');
-const qAuth = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('شیراز') + '&total=300000'), envPx, {});
-const jqAuth = await qAuth.json();
-check('توکنِ ردشده → live:null و fallback به نرخ‌نامه (۸۰ هزارِ فارس)', qAuth.status === 200 && jqAuth.live === null && jqAuth.panel === 80000, JSON.stringify(jqAuth));
-check('توکنِ ردشده → liveReason وضعیتِ HTTP را می‌گوید', typeof jqAuth.liveReason === 'string' && jqAuth.liveReason.includes('401'), JSON.stringify(jqAuth));
-
-/* v48 — شهرِ مبدأ در فهرستِ پستکس نیست → liveReason با نامِ شهر */
-__resetCaches();
-sitePostex.postex.fromCity = 'ناشناس';
-globalThis.fetch = mockWithPostex('ok');
-const qBadCity = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('شیراز') + '&total=300000'), envPx, {});
-const jqBadCity = await qBadCity.json();
-check('شهرِ مبدأِ ناشناس → live:null و liveReason با نامِ شهر', jqBadCity.live === null &&
-  typeof jqBadCity.liveReason === 'string' && jqBadCity.liveReason.includes('ناشناس'), JSON.stringify(jqBadCity));
-sitePostex.postex.fromCity = 'تهران';
-
-/* v49 — نامِ نزدیک ولی نادقیق → liveReason نزدیک‌ترین نامِ واقعیِ پستکس را پیشنهاد می‌دهد */
-__resetCaches();
-sitePostex.postex.fromCity = 'شیر';
-const qNear = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('نجف‌آباد') + '&total=300000'), envPx, {});
-const jqNear = await qNear.json();
-check('شهرِ مبدأِ نادقیق («شیر») → liveReason «شیراز» را پیشنهاد می‌دهد', jqNear.live === null &&
-  typeof jqNear.liveReason === 'string' && jqNear.liveReason.includes('شیراز'), JSON.stringify(jqNear));
-sitePostex.postex.fromCity = 'تهران';
-
-/* v52 — پستکس شهرِ انبار را ندارد: مبدأ با «شهرِ مبدأِ جایگزین» و مقصدِ غایب
-   با «مرکزِ استانِ سفارش» حل می‌شود و noteِ شفاف در جواب می‌آید */
-__resetCaches();
-sitePostex.postex.fromCity = 'کاشان';
-sitePostex.postex.fromCityFallback = 'اصفهان';
-const qKashan = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('کاشان') + '&total=300000'), envPx, {});
-const jqKashan = await qKashan.json();
-check('v52 مبدأِ «کاشان» + جایگزینِ «اصفهان» و مقصدِ «کاشان» → نرخِ زنده با note',
-  qKashan.status === 200 && jqKashan.live && jqKashan.live.cost === 12000 &&
-  typeof jqKashan.note === 'string' && jqKashan.note.includes('کاشان') && jqKashan.note.includes('اصفهان'), JSON.stringify(jqKashan));
-/* بدنهٔ ارسالی باید کدِ مرکزِ استان (اصفهان = ۴) را برایِ هر دو سر بفرستد */
-const kBody = postexCalls.filter(c => c.u.includes('/shipping/quotes') && c.body).pop();
-check('v52 بدنهٔ درخواست → from_city_code و to_city_code هر دو ۴ (اصفهان)',
-  !!kBody && kBody.body.includes('"from_city_code":4') && kBody.body.includes('"to_city_code":4'), kBody && kBody.body);
-
-/* بدونِ شهرِ جایگزین → همان خطایِ گویایِ قبل (رفتارِ قدیمی حفظ شده) */
-__resetCaches();
-sitePostex.postex.fromCityFallback = '';
-const qNoFb = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('کاشان') + '&total=300000'), envPx, {});
-const jqNoFb = await qNoFb.json();
-check('v52 بدونِ شهرِ جایگزین → live:null و liveReason با نامِ «کاشان»',
-  qNoFb.status === 200 && jqNoFb.live === null &&
-  typeof jqNoFb.liveReason === 'string' && jqNoFb.liveReason.includes('کاشان'), JSON.stringify(jqNoFb));
-
-/* مقصدِ غایب با استانِ بی‌همتا → خطایِ گویا، نه نرخِ اشتباه (مبدأ سالم: تهران) */
-__resetCaches();
-sitePostex.postex.fromCity = 'تهران';
-const qNoProv = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('یزد') + '&city=' + encodeURIComponent('میبد') + '&total=300000'), envPx, {});
-const jqNoProv = await qNoProv.json();
-check('v52 مقصدِ «میبد» با استانِ «یزد» (در فهرست نیست) → live:null و liveReason گویا',
-  qNoProv.status === 200 && jqNoProv.live === null &&
-  typeof jqNoProv.liveReason === 'string' && jqNoProv.liveReason.includes('میبد'), JSON.stringify(jqNoProv));
-
-sitePostex.postex.fromCityFallback = '';
-
-/* v52.1 — پستکس با ۴۰۰ رد کرد: متنِ بدنهٔ جوابش باید در liveReason بیاید */
-__resetCaches();
-globalThis.fetch = mockWithPostex('bad400');
-const q400 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('تهران') + '&city=' + encodeURIComponent('تهران') + '&total=190000'), envPx, {});
-const jq400 = await q400.json();
-check('v52.1 خطایِ ۴۰۰ پستکس → liveReason متنِ بدنهٔ پستکس را هم دارد',
-  q400.status === 200 && jq400.live === null &&
-  typeof jq400.liveReason === 'string' && jq400.liveReason.includes('HTTP 400') && jq400.liveReason.includes('box_type_id'), JSON.stringify(jq400));
-globalThis.fetch = mockWithPostex('ok');
-
-/* پنلِ مدیر: وضعیت و آزمایشِ اتصال */
-__resetCaches();
-globalThis.fetch = mockWithPostex('ok');
+globalThis.fetch = mockWithSite(siteTariff);
 const rSt1 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/status'), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
 check('postex/status بدونِ توکنِ مدیر → 401', rSt1.status === 401, String(rSt1.status));
 const rSt2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/status', {
   headers: { Authorization: 'Bearer test-token' }
-}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+}), envPx, {});
 const jSt2 = await rSt2.json();
-check('postex/status با توکن → token:false وقتی Secret نیست', rSt2.status === 200 && jSt2.ok && jSt2.token === false, JSON.stringify(jSt2));
+check('postex/status با توکن → token:false و پیکربندیِ تعرفه برگشت', rSt2.status === 200 && jSt2.ok && jSt2.token === false && jSt2.cfg && jSt2.cfg.originProvince === 'اصفهان', JSON.stringify(jSt2));
 const rTt1 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
   method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
-}), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+}), envPx, {});
 const jTt1 = await rTt1.json();
-check('postex/test بدونِ Secret → پیامِ روشن، نه خطایِ خام', rTt1.status === 200 && jTt1.ok === false && jTt1.error && jTt1.error.includes('POSTEX_TOKEN'), JSON.stringify(jTt1));
-const rTt2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
-  method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
-}), envPx, {});
-const jTt2 = await rTt2.json();
-check('postex/test با Secret و پستکسِ سالم → استان‌ها و جعبه‌ها برگشت', rTt2.status === 200 && jTt2.ok && jTt2.provinces === 1 && jTt2.boxes.length === 1 && jTt2.boxes[0].id === 1, JSON.stringify(jTt2));
-/* v48 — دکمهٔ آزمایش حالا یک نرخِ واقعی هم می‌گیرد (تهران → کرج) */
-check('postex/test → نرخِ آزمایشیِ واقعی هم در جواب است (کرج: ۱۲ هزار)', jTt2.quoteTest && jTt2.quoteTest.ok === true && jTt2.quoteTest.cost === 12000, JSON.stringify(jTt2));
-
-/* v44.1: آزمایشِ اتصال وقتی پستکس بی‌پاسخ است → جوابِ صادقانه و سریع،
-   نه معلق‌ماندنِ دکمه و نه ok:true با صفرِ گمراه‌کننده */
-__resetCaches();
-globalThis.fetch = mockWithPostex('down');
-const rTt3 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
-  method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
-}), envPx, {});
-const jTt3 = await rTt3.json();
-check('postex/test با پستکسِ قطع → ok:false با پیامِ «بی‌پاسخ»', rTt3.status === 200 && jTt3.ok === false && jTt3.error && jTt3.error.includes('بی‌پاسخ'), JSON.stringify(jTt3));
-/* و بعد از آن، آزمایشِ دوباره (مدارشکن ریست می‌شود) با پستکسِ سالم سبز می‌شود */
-globalThis.fetch = mockWithPostex('ok');
-const rTt4 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/test', {
-  method: 'POST', headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }, body: '{}'
-}), envPx, {});
-const jTt4 = await rTt4.json();
-check('postex/test بعد از قطعی → مدارشکن ریست و اتصالِ سالم سبز', rTt4.status === 200 && jTt4.ok && jTt4.provinces === 1, JSON.stringify(jTt4));
-
-/* v50 — جست‌وجویِ شهر در فهرستِ پستکس: با بخشی از نام، نام‌هایِ واقعی می‌آیند */
-const rPxC1 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/cities?q=' + encodeURIComponent('شیر'), {
-  method: 'GET', headers: { Authorization: 'Bearer test-token' }
-}), envPx, {});
-const jPxC1 = await rPxC1.json();
-check('postex/cities با «شیر» → «شیراز» در نتایج است', rPxC1.status === 200 && jPxC1.ok && jPxC1.total === 5 && Array.isArray(jPxC1.matches) && jPxC1.matches.includes('شیراز'), JSON.stringify(jPxC1));
-const rPxC2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/cities', {
-  method: 'GET', headers: { Authorization: 'Bearer test-token' }
-}), envPx, {});
-const jPxC2 = await rPxC2.json();
-check('postex/cities بدونِ q → فقط شمارِ کل شهرها، بدونِ نتایج', rPxC2.status === 200 && jPxC2.ok && jPxC2.total === 5 && jPxC2.matches.length === 0, JSON.stringify(jPxC2));
-
-/* پستکسِ خاموش → هیچ درخواستی به پستکس نمی‌رود */
-__resetCaches();
-const sitePxOff = Object.assign({}, site, { postex: { enabled: false } });
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  if (u.includes('postex.ir')) { postexCalls.push({ u: u }); return new Response('{}', { status: 200 }); }
-  const body = u.includes('products.json') ? JSON.stringify(products) : JSON.stringify(sitePxOff);
-  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/json' } });
-};
-postexCalls.length = 0;
-const qOff = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('شیراز') + '&total=300000'), envPx, {});
-const jqOff = await qOff.json();
-check('پستکسِ خاموش → live:null، هیچ درخواستی به پستکس نمی‌رود', qOff.status === 200 && jqOff.live === null && postexCalls.length === 0, JSON.stringify(jqOff) + ' calls:' + postexCalls.length);
+check('postex/test → موتورِ تعرفه، سه نرخِ نمونه و quoteِ تهران',
+  rTt1.status === 200 && jTt1.ok && typeof jTt1.engine === 'string' && jTt1.engine.includes('۱۴۰۵') &&
+  Array.isArray(jTt1.samples) && jTt1.samples.length === 3 && jTt1.samples.every(s => s.ok) &&
+  jTt1.quoteTest && jTt1.quoteTest.ok === true && jTt1.quoteTest.cost === 113400, JSON.stringify(jTt1));
 
 /* ---------- v47: ثبتِ سفارشِ محلی رویِ سرور (با fetchِ شبیه‌سازی‌شده) ---------- */
 {

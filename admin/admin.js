@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v52';
+  window.__panelVersion = 'v55';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1026,113 +1026,63 @@
      «انتشار» به data/site.json می‌رود. توکن هرگز این‌جا نیست؛ در
      Secret کلودفلر (POSTEX_TOKEN) است و دکمهٔ آزمایش فقط از سرور
      می‌پرسد که اتصال برقرار است یا نه. */
+  /* v55 — هزینهٔ ارسال از تعرفهٔ رسمیِ پست ۱۴۰۵ (پستکس کامل حذف شد).
+     فیلدها: سرویس، استانِ مبدأ، وزن، حاشیهٔ احتیاط و دو اضافه‌نرخِ رسمی. */
+  var PX_PROVINCES = ['آذربایجان شرقی', 'آذربایجان غربی', 'اردبیل', 'اصفهان', 'البرز', 'ایلام', 'بوشهر', 'تهران', 'چهارمحال و بختیاری', 'خراسان جنوبی', 'خراسان رضوی', 'خراسان شمالی', 'خوزستان', 'زنجان', 'سمنان', 'سیستان و بلوچستان', 'فارس', 'قزوین', 'قم', 'کردستان', 'کرمان', 'کرمانشاه', 'کهگیلویه و بویراحمد', 'گلستان', 'گیلان', 'لرستان', 'مازندران', 'مرکزی', 'هرمزگان', 'همدان', 'یزد'];
   function fillPostexForm() {
     var p = (data.site && data.site.postex) || {};
+    var sel = document.getElementById('px-origin-prov');
+    if (sel && !sel.options.length) {
+      sel.innerHTML = PX_PROVINCES.map(function (n) { return '<option value="' + R.esc(n) + '">' + R.esc(n) + '</option>'; }).join('');
+    }
     set('px-mode', p.enabled ? 'on' : 'off');
-    set('px-from', p.fromCity || '');
-    set('px-fallback', p.fromCityFallback || '');
-    set('px-collection', p.collectionType || 'postex_drop_off');
+    set('px-service', p.service === 'base' ? 'base' : 'pishtaz');
+    set('px-origin-prov', p.originProvince || 'اصفهان');
     set('px-weight', p.weightGrams || 500);
-    set('px-len', p.lenCm || 20);
-    set('px-wid', p.widCm || 15);
-    set('px-hei', p.heiCm || 5);
-    set('px-box', p.boxId || 1);
+    set('px-buffer', (p.bufferPct != null ? p.bufferPct : 5));
+    var w = document.getElementById('px-wide'); if (w) w.checked = p.surchargeWide !== false;
+    var m = document.getElementById('px-metro'); if (m) m.checked = p.surchargeMetro !== false;
   }
   function savePostex() {
     data.site.postex = data.site.postex || {};
     var p = data.site.postex;
     p.enabled = get('px-mode') === 'on';
-    p.fromCity = get('px-from').trim();
-    p.fromCityFallback = get('px-fallback').trim();
-    p.collectionType = get('px-collection');
+    p.service = get('px-service') === 'base' ? 'base' : 'pishtaz';
+    p.originProvince = get('px-origin-prov') || 'اصفهان';
     p.weightGrams = Math.max(100, Number(R.normDigits(get('px-weight'))) || 500);
-    p.lenCm = Math.max(1, Number(R.normDigits(get('px-len'))) || 20);
-    p.widCm = Math.max(1, Number(R.normDigits(get('px-wid'))) || 15);
-    p.heiCm = Math.max(1, Number(R.normDigits(get('px-hei'))) || 5);
-    p.boxId = Math.max(1, Number(R.normDigits(get('px-box'))) || 1);
-    if (p.enabled && !p.fromCity) {
-      msg('pubMsg', 'شهرِ مبدأ را بنویس (انبارِ فروشگاه کجاست؟).', false);
-      return;
-    }
+    var b = Number(R.normDigits(get('px-buffer')));
+    p.bufferPct = (isFinite(b) && b >= 0 && b <= 50) ? b : 5;
+    var w = document.getElementById('px-wide'); p.surchargeWide = !!(w && w.checked);
+    var m = document.getElementById('px-metro'); p.surchargeMetro = !!(m && m.checked);
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'تنظیماتِ پستکس ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
-  }
-  /* v50 — جست‌وجویِ شهر در فهرستِ پستکس: با بخشی از نام، نام‌هایِ واقعیِ
-     پستکس می‌آیند؛ لمسِ هر نام آن را در «شهرِ مبدأ» می‌گذارد */
-  function searchPostexCity() {
-    var out = document.getElementById('pxCityResult');
-    var q = R.normDigits(get('px-city-q') || '').trim();
-    if (out && !q) { out.textContent = 'چیزی برایِ جست‌وجو بنویس (مثلاً: کاش).'; return; }
-    if (out) out.textContent = 'در حالِ جست‌وجو…';
-    NinaAPI.adminPostexCities(adminToken(), q).then(function (r) {
-      if (!r || !r.ok) {
-        if (out) out.textContent = (r && r.error) || 'جست‌وجو برقرار نشد.';
-        return;
-      }
-      if (!r.matches || !r.matches.length) {
-        if (out) out.textContent = 'در ' + R.fa(r.total) + ' شهرِ پستکس چیزی شبیهِ «' + q + '» پیدا نشد. بخشِ کوچک‌تری از نام را امتحان کن (مثلاً فقط «کاش»). اگر شهرِ انبار اصلاً در پستکس نیست، «شهرِ مبدأِ جایگزین» را مرکزِ همان استان بگذار (مثلاً اصفهان برایِ کاشان).';
-        return;
-      }
-      if (out) {
-        out.innerHTML = r.total ? 'پستکس ' + R.fa(r.total) + ' شهر دارد؛ این‌ها شبیهِ جست‌وجویِ تو‌اند — لمس کن تا در «شهرِ مبدأ» بنشیند: ' +
-          r.matches.map(function (m) {
-            return '<button type="button" class="btn btn-sm" data-px-city="' + R.esc(m) + '" style="margin:2px">' + R.esc(m) + '</button>';
-          }).join(' ') : '';
-        out.querySelectorAll('[data-px-city]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            var name = b.getAttribute('data-px-city');
-            var inp = document.getElementById('px-from');
-            if (inp) inp.value = name;
-            if (out) out.textContent = '«' + name + '» در شهرِ مبدأ گذاشته شد؛ یادت نرود «ذخیرهٔ تنظیماتِ پستکس» و بعد «انتشار» را بزن.';
-          });
-        });
-      }
-    }).catch(function (e) {
-      var t = 'جست‌وجو برقرار نشد';
-      if (e && e.status === 404) t = 'ورکرِ Cloudflare نسخهٔ قدیمی است: مسیرِ cities در آن نیست؛ ورکر را دوباره منتشر کن.';
-      else if (e && e.message) t += ' — ' + e.message;
-      if (out) out.textContent = t + '.';
-    });
+    msg('pubMsg', 'تنظیماتِ هزینهٔ ارسال ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
 
   function testPostex() {
     var st = document.getElementById('postexStatus');
     if (st) st.textContent = 'در حالِ آزمایش…';
-    NinaAPI.adminPostexStatus(adminToken()).then(function (s) {
-      if (!s.ok) throw new Error('سرور جواب نداد');
-      if (!s.token) {
-        if (st) st.textContent = 'توکن در Cloudflare ثبت نشده (Secret با نامِ POSTEX_TOKEN).';
-        return;
-      }
-      return NinaAPI.adminPostexTest(adminToken()).then(function (r) {
-        if (r && r.ok) {
-          window.__pxBoxes = r.boxes || [];
-          var t = 'اتصال برقرار است ✓ — ' + r.provinces + ' استان، ' +
-            r.boxes.length + ' جعبه. شناسهٔ جعبه را از همین فهرست بردار: ' +
-            r.boxes.slice(0, 5).map(function (b) {
-              return b.id + (b.name ? ' (' + b.name + ')' : '') + (b.dims ? ' ' + b.dims : '');
-            }).join('، ') + (r.boxes.length > 5 ? ' …' : '');
-          /* v48 — آزمونِ واقعیِ نرخ: اتصال کافی نیست؛ اگر نرخِ آزمایشی
-             نیامد، دلیلش (شهرِ مبدأ، ابعاد، ردِ درخواست) همین‌جا معلوم می‌شود */
-          if (r.quoteTest) {
-            if (r.quoteTest.ok) {
-              t += ' — نرخِ آزمایشی به ' + (r.quoteTest.dest || 'تهران') + ': ' +
-                R.faG(Math.round(Number(r.quoteTest.cost) || 0)) + ' تومان ✓';
-              /* v52 — اگر نرخ با شهرِ جایگزین/مرکزِ استان حساب شده باشد، همین‌جا گفته می‌شود */
-              if (r.quoteTest.note) t += ' (' + r.quoteTest.note + ')';
-            } else {
-              t += ' — نرخِ آزمایشی نیامد: ' + (r.quoteTest.error || 'خطا');
-            }
-          }
-          if (st) st.textContent = t;
-        } else {
-          if (st) st.textContent = (r && r.error) || 'اتصال برقرار نشد.';
+    NinaAPI.adminPostexTest(adminToken()).then(function (r) {
+      if (r && r.ok) {
+        var t = 'محاسبهٔ داخلی کار می‌کند ✓ — ' + (r.engine || 'تعرفهٔ رسمیِ پست ۱۴۰۵');
+        if (r.samples && r.samples.length) {
+          t += ' — نرخ‌هایِ نمونه: ' + r.samples.map(function (s) {
+            return s.province + ': ' + (s.ok ? R.faG(Math.round(Number(s.cost) || 0)) + ' تومان' : (s.message || 'خطا'));
+          }).join('، ');
         }
-      });
+        if (r.quoteTest) {
+          if (r.quoteTest.ok) {
+            t += ' — نرخِ آزمایشی به ' + (r.quoteTest.dest || 'تهران') + ': ' +
+              R.faG(Math.round(Number(r.quoteTest.cost) || 0)) + ' تومان ✓';
+            if (r.quoteTest.note) t += ' (' + r.quoteTest.note + ')';
+          } else {
+            t += ' — نرخِ آزمایشی نیامد: ' + (r.quoteTest.error || 'خطا');
+          }
+        }
+        if (st) st.textContent = t;
+      } else {
+        if (st) st.textContent = (r && r.error) || 'آزمایش برقرار نشد.';
+      }
     }).catch(function (e) {
-      /* v46 — پیامِ واقعی را نشان بده، نه فقط «اتصال برقرار نشد»:
-         ۴۰۴ یعنی ورکرِ رویِ Cloudflare نسخهٔ قدیمی است (مسیرِ postex ندارد)،
-         خطایِ شبکه یعنی اتصالِ اینترنت. این دو فرقِ تشخیصیِ بزرگی دارند. */
       var t = 'اتصال به سرور برقرار نشد';
       if (e && e.status === 404) t = 'ورکرِ Cloudflare نسخهٔ قدیمی است: مسیرِ postex در آن نیست؛ ورکر را دوباره منتشر کن (کدِ تازه از worker/src/index.js).';
       else if (e && e.message) t += ' — ' + e.message;
@@ -2377,29 +2327,7 @@
     on('saveShipping', 'click', saveShipping);
     on('savePostex', 'click', savePostex);
     on('postexTest', 'click', testPostex);
-    /* v50 — جست‌وجویِ شهر در فهرستِ پستکس: نامِ واقعیِ شهر را پیدا می‌کند؛
-       با لمسِ هر نتیجه، همان نام در فیلدِ «شهرِ مبدأ» می‌نشیند */
-    on('pxCitySearch', 'click', searchPostexCity);
-    on('px-city-q', 'keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); searchPostexCity(); }
-    });
-    /* v48 — با انتخابِ شناسهٔ جعبه، ابعادِ رسمیِ همان جعبه خودکار در فرم
-       می‌نشیند تا ابعادِ پنل هیچ‌وقت با جعبهٔ پستکس ناسازگار نشود */
-    on('px-box', 'input', function () {
-      var boxes = window.__pxBoxes || [];
-      var id = Number(R.normDigits(get('px-box')));
-      for (var i = 0; i < boxes.length; i++) {
-        if (Number(boxes[i].id) === id && boxes[i].dims) {
-          var d = String(boxes[i].dims).split('×');
-          if (d.length === 3) {
-            set('px-len', Number(d[0]) || 20);
-            set('px-wid', Number(d[1]) || 15);
-            set('px-hei', Number(d[2]) || 5);
-          }
-          break;
-        }
-      }
-    });
+    /* v55 — پستکس حذف شد؛ جعبه/ابعاد/cities دیگر وجود ندارند */
     on('saveBanners', 'click', saveBanners);
     on('pushEnable', 'click', enablePush);
     on('pushTest', 'click', testPush);

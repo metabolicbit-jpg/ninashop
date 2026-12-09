@@ -315,57 +315,46 @@
           </details>
           <button class="btn btn-primary btn-sm" id="saveShipping"><i data-ic="save"></i> ذخیرهٔ نرخ‌هایِ پست</button>
         </div>
-        <!-- v44 — نرخِ زندهٔ پست (پستکس) -->
+        <!-- v55 — هزینهٔ ارسال از تعرفهٔ رسمیِ پست (پستکس کامل حذف شد) -->
         <div class="panel-card" id="card-postex">
-          <h3><i data-ic="box"></i> نرخِ زندهٔ پست (پستکس)</h3>
-          <p class="hint">اگر روشن شود، هزینهٔ پست به‌جایِ نرخ‌نامهٔ ثابتِ بالا از سایتِ پستکس (api.postex.ir) می‌آید: نرخِ واقعیِ پست بر اساسِ شهرِ مبدأ و مقصد، وزن و ابعادِ بسته. اگر پستکس در دسترس نباشد، خودکار به نرخ‌نامهٔ بالا برمی‌گردد و هیچ سفارشی سرِ راه گِرد نمی‌شود. توکنِ API در Cloudflare (Secret با نامِ <b dir="ltr">POSTEX_TOKEN</b>) نگه‌داری می‌شود و هرگز در کد یا پنل نمی‌آید.</p>
+          <h3><i data-ic="box"></i> هزینهٔ ارسال (تعرفهٔ رسمیِ پست ۱۴۰۵)</h3>
+          <p class="hint">اگر روشن شود، هزینهٔ پست از <b>جدولِ تعرفهٔ رسمیِ شرکتِ ملی پست برایِ ۱۴۰۵</b> حساب می‌شود: درون‌استانی، برون‌استانیِ همجوار یا غیرهمجوار، بر پایهٔ استانِ انبار و استانِ خریدار. همه‌چیز داخلِ سایت خودمان حساب می‌شود؛ هیچ سرویسِ بیرونی‌ای در کار نیست و قطعی یا تغییرِ سرویسِ دیگر اثری رویِ نرخ ندارد. اگر استانی نرخ نداشته باشد یا وزن از سقفِ جدول بیرون بزند، خودکار به نرخ‌نامهٔ ثابتِ بالا برمی‌گردد و هیچ سفارشی سرِ راه گِرد نمی‌شود.</p>
           <div class="field-row">
             <div class="field"><label>وضعیت</label>
               <select id="px-mode">
                 <option value="off">خاموش — نرخ‌نامهٔ ثابتِ بالا</option>
-                <option value="on">روشن — نرخِ زندهٔ پستکس</option>
+                <option value="on">روشن — تعرفهٔ رسمیِ پست</option>
               </select>
             </div>
-            <div class="field"><label>شهرِ مبدأ (انبارِ فروشگاه)</label><input id="px-from" placeholder="مثلاً: تهران"></div>
-          </div>
-          <div class="field">
-            <label>شهرِ مبدأِ جایگزین در پستکس (اختیاری)</label>
-            <input id="px-fallback" placeholder="مثلاً: اصفهان">
-            <p class="hint" style="margin:6px 0 0">پستکس فقط شهرهایِ منتخب (مرکزِ استان‌ها) را می‌شناسد. اگر شهرِ انبار — مثلِ کاشان — در فهرستش نباشد، نرخِ مبدأ از این شهر گرفته می‌شود؛ معمولاً مرکزِ همان استان را بنویس. هزینهٔ پستِ شهرهایِ یک استان خیلی به هم نزدیک است.</p>
+            <div class="field"><label>سرویسِ پستی</label>
+              <select id="px-service">
+                <option value="pishtaz">پیشتاز (سریع‌تر، رایج‌تر)</option>
+                <option value="base">پست پایه (ارزان‌تر، کندتر)</option>
+              </select>
+            </div>
           </div>
           <div class="field-row">
-            <div class="field"><label>نحوهٔ تحویلِ بسته به پست</label>
-              <select id="px-collection">
-                <option value="postex_drop_off">تحویلِ حضوری به دفترِ پستکس</option>
-                <option value="courier_drop_off">تحویلِ حضوری به شرکتِ پستی</option>
-                <option value="pick_up">جمع‌آوری از محلِ فروشگاه</option>
-              </select>
+            <div class="field"><label>استانِ مبدأ (استانِ انبارِ فروشگاه)</label>
+              <select id="px-origin-prov"></select>
+              <p class="hint" style="margin:6px 0 0">انبار در کاشان است؛ پس «اصفهان» بماند.</p>
             </div>
             <div class="field"><label>وزنِ بسته (گرم)</label><input id="px-weight" type="number" inputmode="numeric" min="100" step="50" placeholder="500"></div>
           </div>
           <div class="field-row">
-            <div class="field"><label>ابعادِ بسته — طول، عرض، ارتفاع (سانتی‌متر)</label>
-              <div style="display:flex;gap:6px">
-                <input id="px-len" type="number" inputmode="numeric" min="1" placeholder="طول">
-                <input id="px-wid" type="number" inputmode="numeric" min="1" placeholder="عرض">
-                <input id="px-hei" type="number" inputmode="numeric" min="1" placeholder="ارتفاع">
-              </div>
+            <div class="field"><label>حاشیهٔ احتیاط (درصد، رویِ نرخِ رسمی اضافه می‌شود)</label>
+              <input id="px-buffer" type="number" inputmode="numeric" min="0" max="50" step="1" placeholder="5">
+              <p class="hint" style="margin:6px 0 0">هزینهٔ ارسال برایِ مشتری «علی‌الحساب» است؛ اگر هزینهٔ نهاییِ پست کمتر از این عدد شد، مابه‌التفاوت به مشتری عودت داده می‌شود. پیش‌فرضِ ۵٪ هزینه‌هایِ بسته‌بندی و رفت‌وآمدِ دفترِ پست را پوشش می‌دهد.</p>
             </div>
-            <div class="field"><label>شناسهٔ جعبه (box_type_id)</label><input id="px-box" type="number" inputmode="numeric" min="1" placeholder="1"></div>
+            <div class="field"><label>اضافه‌نرخ‌هایِ رسمیِ بخشنامه</label>
+              <label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="px-wide"> استان‌هایِ پهناور +۵٪ (یزد، کرمان، فارس، سمنان، اصفهان و…)</label>
+              <label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="px-metro"> توزیعِ کلانشهرِ تهران و البرز +۲۰٪</label>
+            </div>
           </div>
           <div class="field-row" style="align-items:center">
-            <button class="btn btn-sm" id="postexTest"><i data-ic="sparkles"></i> آزمایشِ اتصال به پستکس</button>
+            <button class="btn btn-sm" id="postexTest"><i data-ic="sparkles"></i> آزمایشِ محاسبهٔ هزینهٔ ارسال</button>
             <span class="hint" id="postexStatus" style="margin:0"></span>
           </div>
-          <div class="field">
-            <label for="px-city-q">جست‌وجویِ شهر در فهرستِ پستکس — اگر «شهرِ مبدأ» پیدا نشد، نامِ درست را اینجا پیدا کن</label>
-            <div style="display:flex;gap:6px">
-              <input id="px-city-q" placeholder="مثلاً: کاش">
-              <button class="btn btn-sm" id="pxCitySearch" type="button">جست‌وجو</button>
-            </div>
-            <p class="hint" id="pxCityResult" style="margin:6px 0 0"></p>
-          </div>
-          <button class="btn btn-primary btn-sm" id="savePostex"><i data-ic="save"></i> ذخیرهٔ تنظیماتِ پستکس</button>
+          <button class="btn btn-primary btn-sm" id="savePostex"><i data-ic="save"></i> ذخیرهٔ تنظیماتِ هزینهٔ ارسال</button>
         </div>
         <div class="panel-card">
           <h3><i data-ic="shirt"></i> بنرهایِ صفحهٔ اصلی (۳ کارتِ رنگی)</h3>
@@ -667,7 +656,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v52';
+      var EXPECTED = 'v55';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

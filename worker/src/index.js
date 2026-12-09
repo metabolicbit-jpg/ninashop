@@ -161,324 +161,125 @@ function shippingCost(cfg, province, city, itemsTotal) {
   return flat;
 }
 
-/* ---------- v44: پستکس — نرخِ زندهٔ پست ----------
-   هزینهٔ پست به‌جایِ نرخ‌نامهٔ ثابت، از api.postex.ir می‌آید: نرخِ واقعیِ
-   شرکتِ پستی بر اساسِ شهرِ مبدأ و مقصد، وزن و ابعادِ بسته. توکن در
-   Secret کلودفلر (POSTEX_TOKEN) است و هرگز در کد یا ریپو نمی‌آید.
-   اگر پستکس در دسترس نبود یا شهر پیدا نشد، «null» برمی‌گردد و
-   همان نرخ‌نامهٔ پنل به کار می‌رود — هیچ سفارشی به‌خاطرِ پستکس گِرد نمی‌شود.
-   پیکربندی در site.postex = { enabled, fromCity, collectionType,
-   boxId, weightGrams, lenCm, widCm, heiCm } و با «انتشار» پنل می‌آید. */
-const POSTEX_BASE = 'https://api.postex.ir';
-/* نامِ هدرِ احراز هویت در مستنداتِ پستکس نیامده است (هر ۳۱ مسیرِ سندِ رسمی
-   حتی یک هدر ثبت نکرده)؛ سه سبکِ رایج را به ترتیب امتحان می‌کنیم و
-   سبکی که جواب داد در حافظهٔ ایزوله می‌ماند. */
-let pxAuthStyle = '';
-let pxCityCache = { at: 0, map: null };
-/* v52.2 — مقدارِ PaymentType که پستکس پذیرفت، در حافظهٔ ماژول (به‌ازایِ هر isolate) */
-let payTypeCache = null;
-let payKeyCache = null;        /* v53 — سبکِ کلیدِ برنده: 'paymentType' یا 'PaymentType' */
-let pxPayTypesCache = null;    /* v53 — مقادیرِ آموخته‌شده از common/payment-methods */
-/* v44.1: هر درخواستِ پستکس حداکثر ۶ ثانیه فرصت دارد. قبلاً اگر
-   api.postex.ir به درخواستِ سرورهایِ خارجی (کلودفلر) جواب نمی‌داد،
-   fetch تا ابد معلق می‌ماند: دکمهٔ «آزمایشِ اتصال» برای همیشه روی
-   «در حالِ آزمایش…» می‌ماند و حتی ثبتِ سفارش هم می‌توانست عقب بیفتد. */
-const PX_TIMEOUT_MS = 6000;
-/* مدارشکن: اگر پستکس یک بار جواب نداد، ۶۰ ثانیه اصلاً تلاش نمی‌کنیم تا
-   هیچ خریدی پشتِ یک اتصالِ مرده معطل نماند. آزمایشِ دستیِ پنل مدارشکن
-   را از نو شروع می‌کند. */
-let pxDownUntil = 0;
-
-function pxAuthHeaders(style, token) {
-  if (style === 'raw') return { Authorization: token };
-  if (style === 'xkey') return { 'X-API-Key': token };
-  return { Authorization: 'Bearer ' + token };
-}
-async function postexFetch(env, path, init) {
-  const token = env.POSTEX_TOKEN;
-  if (!token) return null;
-  if (Date.now() < pxDownUntil) {
-    const e = new Error('پستکس موقتاً در دسترس نیست (۶۰ ثانیهٔ پیش جواب نداد؛ آزمایشِ دکمهٔ پنل از نو تلاش می‌کند)');
-    e.unreachable = true;
-    throw e;
+/* ---------- v55: موتورِ نرخِ ارسالِ داخلی — تعرفهٔ رسمیِ پست ۱۴۰۵ ----------
+   پستکس و هر API بیرونی کامل حذف شد (تصمیمِ کارفرما، ۹ دسامبر ۲۰۲۶).
+   نرخ از جدولِ تعرفهٔ رسمیِ شرکتِ ملی پست برایِ ۱۴۰۵ حساب می‌شود، با
+   همان منطقه‌بندیِ رسمی: درون‌استانی / برون‌استانیِ همجوار /
+   برون‌استانیِ غیرهمجوار. نرخ‌ها ریال‌اند. جدولِ پیشتاز با دو منبعِ
+   مستقل راستی‌آزمایی شد (پاکت تا نیم‌کیلو: ۷۰۰/۸۰۰/۹۰۰ هزار ریال).
+   پیکربندی در site.postex = { enabled, service ('pishtaz'|'base'),
+   weightGrams, bufferPct, originProvince, surchargeWide, surchargeMetro }.
+   اگر استانی نرخ نداشت یا وزن از سقفِ جدول بیرون بود، همان نرخ‌نامهٔ
+   پنل به کار می‌رود — هیچ سفارشی سرِ راه گِرد نمی‌شود. */
+const PX_TARIFF_1405 = {
+  pishtaz: {
+    label: 'پیشتاز',
+    tiers: [
+      { maxG: 500,  in: 700000,  adj: 800000,  out: 900000 },
+      { maxG: 1000, in: 800000,  adj: 900000,  out: 1000000 }
+    ],
+    perKgExtra: { in: 125000, adj: 155000, out: 175000 }   /* مازادِ هر کیلوگرم */
+  },
+  base: {
+    label: 'پست پایه',
+    tiers: [
+      { maxG: 500,  in: 158700, adj: 213400, out: 239900 },
+      { maxG: 1000, in: 209900, adj: 296300, out: 331600 },
+      { maxG: 2000, in: 301600, adj: 384500, out: 430400 }
+    ],
+    perKgExtra: null   /* بالایِ ۲ کیلو در پست پایه نرخِ جدولی نداریم: نرخِ پنل */
   }
-  const styles = pxAuthStyle ? [pxAuthStyle] : ['bearer', 'raw', 'xkey'];
-  let netFail = null;
-  let lastAuth = 0;
-  for (const s of styles) {
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, pxAuthHeaders(s, token));
-    const ctrl = new AbortController();
-    let timer = null;
-    /* مسابقه: هر کدام زودتر تمام شد — جوابِ پستکس یا مهلتِ ۶ ثانیه.
-       با سیگنالِ لغو هم همراه است تا درخواستِ واقعی هم رها شود؛ ولی
-       نتیجه به سیگنال وابسته نیست تا در هیچ محیطی معلق نمانیم. */
-    const res = await Promise.race([
-      fetch(POSTEX_BASE + path, Object.assign({}, init || {}, { headers: headers, signal: ctrl.signal })),
-      new Promise(function (resolve) {
-        timer = setTimeout(function () { ctrl.abort(); resolve(null); }, PX_TIMEOUT_MS);
-      })
-    ]).then(function (r) { return r; }, function (e) { netFail = e; return null; });
-    if (timer) clearTimeout(timer);
-    /* جوابِ خالی (شبکه) یا بی‌پاسخی تا مهلت (احتمالاً پستکس به سرورهایِ
-       خارجیِ کلودفلر جواب نمی‌دهد): ربطی به سبکِ هدر ندارد، پس امتحانِ
-       سبک‌هایِ دیگر بی‌فایده است */
-    if (!res) break;
-    if (res.status === 401 || res.status === 403) { lastAuth = res.status; continue; }   /* سبکِ بعدیِ هدر */
-    if (!res.ok) {
-      /* v52.1: متنِ خطایِ خودِ پستکس را هم بیاور («HTTP 400» تنها نمی‌گوید
-         چرا رد شد؛ پستکس معمولاً دلیلش را در بدنهٔ جواب می‌نویسد) */
-      let detail = '';
-      try { detail = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 220); } catch (e) {}
-      const e = new Error('پستکس: HTTP ' + res.status + (detail ? ' — ' + detail : ''));
-      e.status = res.status;
-      throw e;
-    }
-    pxAuthStyle = s;
-    pxDownUntil = 0;
-    const text = await res.text();
-    try { return JSON.parse(text); } catch (e) { return null; }
-  }
-  pxDownUntil = Date.now() + 60000;
-  if (netFail || !lastAuth) {
-    /* هیچ جوابِ HTTPای نرسید (شبکه/مهلت): مدارشکن باز می‌شود و خطا با
-       پیامِ صادقانه بالا می‌رود؛ همهٔ فراخوان‌ها (نرخِ خرید، آزمایشِ پنل)
-       که try/catch دارند به نرخ‌نامهٔ پنل برمی‌گردند — ولی دیگر معلق نمی‌مانیم */
-    const e = new Error('پستکس بی‌پاسخ ماند (مهلتِ ' + Math.round(PX_TIMEOUT_MS / 1000) + ' ثانیه گذشت) — احتمالاً api.postex.ir به سرورهایِ خارجیِ کلودفلر جواب نمی‌دهد');
-    e.unreachable = true;
-    throw e;
-  }
-  const e2 = new Error('پستکس: هدرِ احراز هویت پذیرفته نشد (هر سه سبک امتحان شد؛ آخرین پاسخ: HTTP ' + lastAuth + ') — توکن را در پنلِ پستکس و Secret کلودفلر چک کن');
-  e2.status = 401;
-  throw e2;
-}
-/* فهرستِ شهرهایِ پستکس (کدِ هر شهر برایِ درخواستِ نرخ). جوابِ سرویس
-   در مستندات بی‌شِماست؛ شکلِ رایجِ فیلدها را با مدارا می‌خوانیم. */
-async function pxCityMap(env) {
-  if (pxCityCache.map && Date.now() - pxCityCache.at < 24 * 3600000) return pxCityCache.map;
-  const data = await postexFetch(env, '/api/v1/locality/cities/all');
-  const arr = Array.isArray(data) ? data
-    : (data && (data.data || data.cities || data.result || data.items)) || [];
-  const map = {};
-  for (const c of arr) {
-    const code = Number(c.code != null ? c.code : (c.id != null ? c.id : c.city_code));
-    const name = c.name || c.title || c.city_name || '';
-    const prov = c.province || c.province_name || c.province_title || '';
-    if (code && name) map[normFa(name)] = { code: code, province: normFa(prov) };
-  }
-  if (Object.keys(map).length) pxCityCache = { at: Date.now(), map: map };
-  return pxCityCache.map;
-}
-/* مبلغِ ارزان‌ترین پیشنهاد را از دلِ جواب پیدا کن (مستندات شِمای جواب
-   را نداده؛ فیلدهایِ رایجِ مبلغ را به ترتیب امتحان می‌کنیم — ریال). */
-function pxPickPrice(q) {
-  const keys = ['price', 'amount', 'total_price', 'totalPrice', 'cost', 'fee', 'post_cost', 'total'];
-  for (const k of keys) {
-    const v = Number(q && q[k]);
-    if (v > 0) return v;
-  }
-  return 0;
-}
-/* v48 — خطایِ گویا: هر دلیلِ «نرخ نیامد» با کدِ دلیل بالا می‌رود تا
-   جوابِ /api/shipping/quote و دکمهٔ آزمایشِ پنل بگویند دقیقاً چرا.
-   قبلاً همهٔ این شکست‌ها بی‌صدا null می‌شدند و عیب‌یابی ممکن نبود. */
-function pxErr(reason, msg) {
-  const e = new Error(msg);
+};
+/* اضافه‌نرخ‌هایِ رسمیِ بخشنامهٔ ۱۴۰۵، بر پایهٔ استانِ مقصد */
+const PX_WIDE = ['کرمان', 'سیستان و بلوچستان', 'فارس', 'خراسان جنوبی', 'خراسان رضوی', 'اصفهان', 'سمنان', 'یزد']; /* +۵٪ */
+const PX_METRO = ['تهران', 'البرز']; /* توزیعِ کلانشهر +۲۰٪ (سایرِ کلانشهرها در بخشنامه مبهم‌اند و اعمال نمی‌شوند) */
+/* ماتریسِ همجواریِ استان‌ها. سطرِ اصفهان (انبارِ فروشگاه در کاشان است)
+   با ویکی‌پدیایِ فارسی راستی‌آزمایی شده؛ بقیهٔ سطرها فقط برایِ تغییرِ
+   احتمالیِ مبدأ هستند و پیش از تغییرِ استانِ مبدأ باید بازبینی شوند. */
+const PX_ADJACENT = {
+  'اصفهان': ['یزد', 'خراسان جنوبی', 'سمنان', 'قم', 'مرکزی', 'لرستان', 'چهارمحال و بختیاری', 'کهگیلویه و بویراحمد', 'فارس'],
+  'تهران': ['البرز', 'قم', 'مازندران', 'سمنان', 'قزوین', 'مرکزی'],
+  'البرز': ['تهران', 'قزوین', 'مازندران', 'قم'],
+  'قم': ['تهران', 'مرکزی', 'اصفهان', 'سمنان'],
+  'مرکزی': ['تهران', 'قزوین', 'قم', 'اصفهان', 'لرستان', 'همدان', 'زنجان'],
+  'قزوین': ['تهران', 'البرز', 'مرکزی', 'زنجان', 'مازندران', 'گیلان'],
+  'مازندران': ['گیلان', 'قزوین', 'تهران', 'سمنان', 'گلستان'],
+  'گیلان': ['اردبیل', 'زنجان', 'قزوین', 'مازندران'],
+  'اردبیل': ['آذربایجان شرقی', 'زنجان', 'گیلان'],
+  'آذربایجان شرقی': ['آذربایجان غربی', 'اردبیل', 'زنجان'],
+  'آذربایجان غربی': ['آذربایجان شرقی', 'کردستان', 'زنجان'],
+  'کردستان': ['آذربایجان غربی', 'زنجان', 'همدان', 'کرمانشاه'],
+  'کرمانشاه': ['کردستان', 'همدان', 'لرستان', 'ایلام'],
+  'همدان': ['کردستان', 'کرمانشاه', 'لرستان', 'مرکزی'],
+  'لرستان': ['کرمانشاه', 'همدان', 'مرکزی', 'اصفهان', 'چهارمحال و بختیاری', 'خوزستان'],
+  'خوزستان': ['لرستان', 'چهارمحال و بختیاری', 'کهگیلویه و بویراحمد', 'فارس', 'بوشهر', 'ایلام'],
+  'ایلام': ['کرمانشاه', 'لرستان', 'خوزستان'],
+  'چهارمحال و بختیاری': ['اصفهان', 'لرستان', 'خوزستان', 'کهگیلویه و بویراحمد', 'فارس'],
+  'کهگیلویه و بویراحمد': ['لرستان', 'اصفهان', 'فارس', 'بوشهر', 'خوزستان', 'چهارمحال و بختیاری'],
+  'بوشهر': ['فارس', 'هرمزگان', 'کهگیلویه و بویراحمد', 'خوزستان'],
+  'فارس': ['اصفهان', 'یزد', 'کرمان', 'هرمزگان', 'بوشهر', 'کهگیلویه و بویراحمد'],
+  'هرمزگان': ['فارس', 'کرمان', 'بوشهر', 'سیستان و بلوچستان'],
+  'کرمان': ['یزد', 'فارس', 'هرمزگان', 'سیستان و بلوچستان', 'خراسان جنوبی'],
+  'سیستان و بلوچستان': ['کرمان', 'هرمزگان', 'خراسان رضوی'],
+  'یزد': ['اصفهان', 'فارس', 'کرمان', 'خراسان جنوبی', 'خراسان رضوی', 'سمنان'],
+  'سمنان': ['تهران', 'قم', 'اصفهان', 'یزد', 'خراسان جنوبی', 'خراسان رضوی', 'خراسان شمالی', 'گلستان', 'مازندران', 'قزوین'],
+  'خراسان جنوبی': ['خراسان رضوی', 'خراسان شمالی', 'یزد', 'سمنان', 'کرمان'],
+  'خراسان رضوی': ['خراسان شمالی', 'خراسان جنوبی', 'سمنان', 'یزد', 'سیستان و بلوچستان'],
+  'خراسان شمالی': ['خراسان رضوی', 'خراسان جنوبی', 'سمنان', 'گلستان', 'مازندران', 'قم'],
+  'گلستان': ['مازندران', 'سمنان', 'خراسان شمالی'],
+  'زنجان': ['آذربایجان شرقی', 'آذربایجان غربی', 'کردستان', 'قزوین', 'گیلان', 'اردبیل', 'مرکزی', 'همدان']
+};
+/* خطایِ نرخ: reason آن را از خطاهایِ دیگر جدا می‌کند تا جوابِ quote
+   بتواند بینِ «تعرفه خاموش است» (حالتِ عادی) و «پیکربندیِ ناقص» فرق بگذارد */
+function pxErr(reason, message) {
+  const e = new Error(message || 'خطایِ محاسبهٔ هزینهٔ ارسال');
   e.reason = reason;
   return e;
 }
-/* v48 — فهرستِ جعبه‌هایِ پستکس با ابعادِ رسمی (کشِ ۲۴ ساعته). درخواستِ
-   نرخ باید با ابعادِ خودِ جعبهٔ انتخابی برود؛ قبلاً ابعادِ تایپ‌شدهٔ
-   پنل (مثلاً ۲۰×۱۵×۵) با جعبهٔ ۴ (۱۰×۱۰×۱۵) فرستاده می‌شد و پستکس
-   چنین درخواستی را نپذیرفته بود — ناسازگاریِ ابعاد از کلِ مسیر حذف می‌شود. */
-let pxBoxCache = { at: 0, list: null };
-async function pxBoxes(env) {
-  if (pxBoxCache.list && Date.now() - pxBoxCache.at < 24 * 3600000) return pxBoxCache.list;
-  const data = await postexFetch(env, '/api/v1/common/boxes');
-  const arr = Array.isArray(data) ? data
-    : (data && (data.data || data.boxes || data.result || data.items)) || [];
-  const list = arr.map(function (b) {
-    return {
-      id: b.id != null ? b.id : b.box_type_id,
-      length: Number(b.length) || 0,
-      width: Number(b.width) || 0,
-      height: Number(b.height) || 0,
-      weight: Number(b.max_weight != null ? b.max_weight : b.weight) || 0
-    };
-  }).filter(function (b) { return b.id != null; });
-  if (list.length) pxBoxCache = { at: Date.now(), list: list };
-  return pxBoxCache.list;
+/* رقمِ فارسی برایِ noteِ مشتری‌رو */
+function pxFaNum(n) {
+  return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; });
 }
-/* v49 — وقتی نامِ شهر در فهرستِ پستکس نیست، نزدیک‌ترین نام‌هایِ واقعیِ همان
-   فهرست پیشنهاد می‌شوند تا مدیر ببیند پستکس شهر را با چه نامی می‌شناسد
-   (مثلاً «کاشان» شاید در پستکس با نامِ دیگری ثبت باشد) */
-function pxClosest(q, map) {
-  const n = normFa(q || '');
-  if (!n) return '';
-  const hits = Object.keys(map).filter(function (k) {
-    return k.indexOf(n) !== -1 || n.indexOf(k) !== -1;
-  }).slice(0, 6);
-  if (!hits.length) return '';
-  return '؛ نزدیک‌ترین نام‌ها در پستکس: «' + hits.join('»، «') + '»';
+function pxZone(originProv, destProv) {
+  const o = normFa(originProv || ''), d = normFa(destProv || '');
+  if (!o || !d) return null;
+  if (o === d) return 'in';
+  const adj = PX_ADJACENT[originProv] || [];
+  return adj.some(function (p) { return normFa(p) === d; }) ? 'adj' : 'out';
 }
-async function postexQuote(env, cfg, province, city, itemsTotal) {
+/* v55 — نرخِ ارسال از تعرفهٔ رسمیِ ۱۴۰۵؛ جایگزینِ کاملِ پستکس.
+   خروجی: { cost (تومان), service, zone, note }. خطا فقط برایِ
+   پیکربندیِ ناقص است و در آن حالت نرخ‌نامهٔ پنل به کار می‌رود. */
+async function tariffQuote(env, cfg, province, city, itemsTotal) {
   const pc = cfg && cfg.postex;
-  if (!pc || !pc.enabled || !env.POSTEX_TOKEN) throw pxErr('postex_off', 'نرخِ زندهٔ پست خاموش است');
-  const map = await pxCityMap(env);
-  if (!map || !Object.keys(map).length) throw pxErr('cities_empty', 'فهرستِ شهرهایِ پستکس خالی آمد');
-  /* v52 — پستکس فقط شهرهایِ منتخب (عملاً مرکزِ استان‌ها) را می‌شناسد؛
-     شهرِ انبار (مثلِ کاشان) در فهرستش نیست. راهِ درست: نرخِ مبدأ از
-     «شهرِ مبدأِ جایگزین» پنل (معمولاً مرکزِ همان استان) گرفته می‌شود و
-     مقصدِ غایب از مرکزِ استانِ خودِ سفارش — با note شفاف که مدیر و
-     جوابِ quote بگویند نرخِ کدام شهر حساب شده است */
-  let from = map[normFa(pc.fromCity || '')];
-  let fromNote = '';
-  if (!from && pc.fromCityFallback) {
-    const fb = map[normFa(pc.fromCityFallback)];
-    if (fb) {
-      from = fb;
-      fromNote = 'انبار در «' + (pc.fromCity || '') + '» است ولی پستکس این شهر را ندارد؛ نرخِ مبدأ بر اساسِ «' + pc.fromCityFallback + '» حساب شد';
-    }
+  if (!pc || !pc.enabled) throw pxErr('postex_off', 'هزینهٔ ارسالِ تعرفه‌ای خاموش است');
+  const t = PX_TARIFF_1405[pc.service === 'base' ? 'base' : 'pishtaz'];
+  const zone = pxZone(pc.originProvince || 'اصفهان', province);
+  if (!zone) throw pxErr('no_province', 'استانِ مقصدِ سفارش مشخص نیست؛ نرخِ تعرفه‌ای بدونِ استان حساب نمی‌شود');
+  const g = Math.max(1, Number(pc.weightGrams) || 500);
+  let costRial = 0, tierNote = '';
+  const tier = t.tiers.find(function (x) { return g <= x.maxG; });
+  if (tier) {
+    costRial = tier[zone];
+    tierNote = tier.maxG >= 1000 ? 'تا ' + pxFaNum(tier.maxG / 1000) + ' کیلوگرم' : 'تا ' + pxFaNum(tier.maxG) + ' گرم';
+  } else if (t.perKgExtra) {
+    const last = t.tiers[t.tiers.length - 1];
+    const extraKg = Math.ceil((g - last.maxG) / 1000);
+    costRial = last[zone] + extraKg * t.perKgExtra[zone];
+    tierNote = 'تا ' + pxFaNum(last.maxG / 1000) + ' کیلوگرم + ' + pxFaNum(extraKg) + ' کیلوگرمِ مازاد';
+  } else {
+    throw pxErr('weight_over', 'وزنِ مرسوله از سقفِ نرخِ جدولیِ ' + t.label + ' (۲ کیلوگرم) بیشتر است؛ نرخِ پنل به کار می‌رود');
   }
-  if (!from) {
-    throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(pc.fromCity, map) +
-      (pc.fromCityFallback ? '؛ شهرِ جایگزینِ «' + pc.fromCityFallback + '» هم در فهرست نیست' : '؛ در «شهرِ مبدأِ جایگزین» مرکزِ استانِ انبار (مثلاً اصفهان برایِ کاشان) را بنویس') +
-      '؛ نام‌ها را دقیقاً مثلِ فهرستِ پستکس در پنل بنویس');
-  }
-  let to = map[normFa(city)];
-  let toNote = '';
-  if (!to && province) {
-    const pn = normFa(province);
-    const capKey = Object.keys(map).find(function (k) { return map[k].province === pn; });
-    if (capKey) {
-      to = map[capKey];
-      toNote = '«' + (city || '') + '» در فهرستِ پستکس نیست؛ نرخِ مقصد بر اساسِ «' + capKey + '» (همان استان) حساب شد';
-    }
-  }
-  if (!to) throw pxErr('to_city_not_found', 'شهرِ مقصدِ «' + (city || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(city, map));
-  let dims = { length: Number(pc.lenCm) || 20, width: Number(pc.widCm) || 15, height: Number(pc.heiCm) || 5, weight: Number(pc.weightGrams) || 500 };
-  try {
-    const boxes = await pxBoxes(env);
-    const box = boxes && boxes.find(function (b) { return Number(b.id) === Number(pc.boxId); });
-    if (box && box.length && box.width) {
-      dims.length = box.length;
-      dims.width = box.width;
-      if (box.height) dims.height = box.height;
-      if (box.weight) dims.weight = box.weight;
-    }
-  } catch (e) { /* فهرستِ جعبه‌ها نیامد: ابعادِ پنل */ }
-  const body = {
-    collection_type: pc.collectionType || 'postex_drop_off',
-    from_city_code: from.code,
-    parcels: [{
-      to_city_code: to.code,
-      /* v53 — paymentType per-probe ست می‌شود (مقدار و سبکِ کلید) */
-      parcel_properties: {
-        box_type_id: Number(pc.boxId) || 1,
-        length: dims.length,
-        width: dims.width,
-        height: dims.height,
-        total_weight: dims.weight,
-        total_value: Math.max(0, Number(itemsTotal) || 0) * 10   /* تومان → ریال */
-      }
-    }]
-  };
-  /* v53 — مقادیرِ مجازِ payment_type را از خودِ پستکس بیاموز:
-     GET /api/v1/common/payment-methods فهرستِ شیوه‌هایِ پرداختِ قابلِ
-     استفاده را می‌دهد (مستنداتِ رسمی). جوابِ هر شکلی می‌تواند باشد؛
-     رشته‌ها و عددهایِ کوتاهش را برمی‌داریم و سرِ فهرستِ کاندیدها
-     می‌گذاریم. شکستش بی‌اهمیت است (فهرستِ خالی). کشِ ۲۴ ساعته. */
-  let learned = [];
-  let pmInfo = '';   /* v54 — برایِ تشخیص: جوابِ خام یا خطایِ payment-methods در پیامِ خطا می‌آید */
-  try {
-    if (pxPayTypesCache && Date.now() - pxPayTypesCache.at < 86400000) {
-      learned = pxPayTypesCache.list;
-      pmInfo = 'از کش: ' + JSON.stringify(learned).slice(0, 200);
-    } else {
-      const pm = await postexFetch(env, '/api/v1/common/payment-methods', { method: 'GET' });
-      if (!pm) {
-        pmInfo = 'جوابِ payment-methods خالی/ناخوانا بود';
-      } else {
-        const list = [];
-        (function walk(v) {
-          if (v == null || list.length >= 12) return;
-          if (typeof v === 'string') { const s = v.trim(); if (s && s.length <= 24 && list.indexOf(s) === -1) list.push(s); return; }
-          if (typeof v === 'number') { if (list.indexOf(v) === -1) list.push(v); return; }
-          if (Array.isArray(v)) { v.forEach(walk); return; }
-          if (typeof v === 'object') Object.values(v).forEach(walk);
-        })(pm);
-        if (list.length) { learned = list; pxPayTypesCache = { at: Date.now(), list: list }; }
-        pmInfo = JSON.stringify(pm).replace(/\s+/g, ' ').slice(0, 400);
-      }
-    }
-  } catch (e) { pmInfo = 'خطایِ payment-methods: ' + ((e && e.message) || 'نامشخص'); }
-  /* مقالهٔ خودِ پستکس: پیش‌کرایه، پس‌کرایه، پرداختِ در محل (cod)،
-     ارسالِ رایگان و خریدوفروشِ امن (امنیتیو) — با املاهایِ رایجِ مختلف. */
-  const PAY_TYPES = learned.concat([
-    'prepaid', 'PREPAID', 'PrePaid', 'Prepaid', 'pre_pay', 'PrePay',
-    'postpaid', 'POSTPAID', 'PostPaid', 'Postpaid', 'post_pay', 'PostPay',
-    'cod', 'COD', 'Cod', 'پیشکرایه', 'پیش‌کرایه', 'پیش کرایه',
-    'پسکرایه', 'پس‌کرایه', 'پس کرایه', 'پرداخت در محل', 'امنیتیو', 'امنیتو',
-    1, 2, 3, 4, 5, 6, 'free', 'FREE', 'Free'
-  ]);
-  const candidates = (payTypeCache !== null && PAY_TYPES.indexOf(payTypeCache) !== -1)
-    ? [payTypeCache].concat(PAY_TYPES.filter(function (t) { return t !== payTypeCache; }))
-    : PAY_TYPES;
-  let data = null;
-  let lastPayErr = null;
-  let payKey = payKeyCache || 'paymentType';   /* v53 — سبکِ کلیدِ برنده هم آموخته می‌شود */
-  for (const pt of candidates) {
-    body.parcels[0][payKey] = pt;
-    let res = null;
-    try {
-      res = await postexFetch(env, '/api/v1/shipping/quotes', { method: 'POST', body: JSON.stringify(body) });
-    } catch (e) {
-      if (e && e.status === 400) {
-        /* «PaymentType اجباری است» در حالی‌که فیلد را فرستاده‌ایم یعنی
-           اتصالِ JSON به حروفِ بزرگ/کوچک حساس است: همان مقدار را با
-           کلیدِ PascalCase دوباره امتحان کن و سبکِ برنده را به‌خاطر بسپار. */
-        if (payKey === 'paymentType' && e.message && /PaymentType/i.test(e.message) && /required/i.test(e.message)) {
-          delete body.parcels[0].paymentType;
-          payKeyCache = payKey = 'PaymentType';
-          body.parcels[0].PaymentType = pt;
-          try {
-            res = await postexFetch(env, '/api/v1/shipping/quotes', { method: 'POST', body: JSON.stringify(body) });
-          } catch (e2) {
-            if (e2 && e2.status === 400) { lastPayErr = e2; continue; }
-            throw e2;
-          }
-        } else { lastPayErr = e; continue; }
-      } else throw e;
-    }
-    if (res) { payTypeCache = pt; data = res; break; }
-    lastPayErr = pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
-  }
-  if (!data) {
-    if (lastPayErr) {
-      /* v54 — تشخیص: اگر هیچ مقداری پذیرفته نشد، فهرستِ امتحان‌شده‌ها،
-         جوابِ خامِ payment-methods و آخرین خطایِ پستکس همه در پیام می‌آیند
-         تا از پیامِ دکمهٔ پنل معلوم شود پستکس دقیقاً چه می‌خواهد. */
-      lastPayErr.message = '[v54] امتحان‌شده‌ها: ' + JSON.stringify(candidates).slice(0, 260) +
-        ' | payment-methods: ' + pmInfo + ' | ' + lastPayErr.message;
-      throw lastPayErr;
-    }
-    throw pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
-  }
-  const arr = Array.isArray(data) ? data
-    : (data && (data.data || data.quotes || data.result || data.items)) || [];
-  let best = null;
-  for (const q of arr) {
-    const p = pxPickPrice(q);
-    if (!p) continue;
-    if (!best || p < best._p) best = Object.assign({ _p: p }, q);
-  }
-  if (!best) throw pxErr('no_price', 'پستکس جواب داد ولی هیچ قیمتی در آن خوانده نشد');
-  const out = {
-    cost: Math.round(best._p / 10),   /* ریال → تومان */
-    courier: best.courier_code || (best.courier && best.courier.courier_code) || '',
-    service: best.service_type || (best.courier && best.courier.service_type) || ''
-  };
-  const note = [fromNote, toNote].filter(Boolean).join('؛ ');
-  if (note) out.note = note;
+  let mult = 1;
+  const sur = [];
+  if (pc.surchargeWide !== false && PX_WIDE.some(function (p) { return normFa(p) === normFa(province); })) { mult *= 1.05; sur.push('استانِ پهناور +۵٪'); }
+  if (pc.surchargeMetro !== false && PX_METRO.some(function (p) { return normFa(p) === normFa(province); })) { mult *= 1.2; sur.push('توزیعِ کلانشهر +۲۰٪'); }
+  const buf = Number(pc.bufferPct);
+  const buffer = (isFinite(buf) && buf >= 0) ? buf : 5;
+  if (buffer > 0) { mult *= 1 + buffer / 100; sur.push('حاشیهٔ احتیاط +' + pxFaNum(buffer) + '٪'); }
+  const zoneName = { in: 'درون‌استانی', adj: 'برون‌استانیِ همجوار', out: 'برون‌استانیِ غیرهمجوار' }[zone];
+  const out = { cost: Math.round(costRial * mult / 10), service: t.label, zone: zoneName };
+  out.note = 'تعرفهٔ رسمیِ پست ۱۴۰۵: ' + t.label + '، ' + zoneName + '، ' + tierNote + (sur.length ? '؛ ' + sur.join('، ') : '');
   return out;
 }
 /* هزینهٔ نهاییِ پستِ یک سفارش: سقفِ رایگان بالاتر از همه می‌ماند؛
@@ -488,7 +289,7 @@ async function shippingFinal(env, cfg, province, city, itemsTotal) {
   const r = cfg && cfg.shippingRates;
   if (r && r.enabled && r.freeAbove && Number(itemsTotal) >= Number(r.freeAbove)) return base;
   try {
-    const live = await postexQuote(env, cfg, province, city, itemsTotal);
+    const live = await tariffQuote(env, cfg, province, city, itemsTotal);
     if (live && live.cost > 0) return live.cost;
   } catch (e) { /* پستکس در دسترس نیست: نرخ‌نامهٔ پنل */ }
   return base;
@@ -716,12 +517,7 @@ export const __push = { vapidJwt, encryptAes128gcm, b64uEnc, b64uDec, shippingCo
 /* پاک‌کردنِ کشِ پیکربندی بینِ آزمایش‌ها */
 export function __resetCaches() {
   cfgCache = { at: 0, data: null }; prodCache = { at: 0, list: null };
-  /* v44 — کش‌هایِ پستکس هم پاک شوند (سبکِ هدر و فهرستِ شهرها) */
-  pxAuthStyle = ''; pxCityCache = { at: 0, map: null };
-  /* v48 — کشِ جعبه‌ها و مدارشکن هم پاک شوند */
-  pxBoxCache = { at: 0, list: null }; pxDownUntil = 0;
-  /* v52.2 — مقدارِ PaymentTypeِ آموخته‌شده هم پاک شود */
-  payTypeCache = null;
+  /* v55 — پستکس حذف شد؛ کشِ خارجی‌ای نمانده که پاک شود */
 }
 /* اعلانِ پس‌زمینه: جوابِ درخواست را نگه نمی‌دارد */
 function pushLater(ctx, env, title, text, url) {
@@ -977,10 +773,11 @@ export default {
         return json({ ok: true, publicKey: PUSH_PUBLIC_KEY }, 200, origin);
       }
 
-      /* ---------- v44: نرخِ زندهٔ پست (پستکس) — عمومی، فقطخواندنی ----------
+      /* ---------- v55: نرخِ ارسال از تعرفهٔ رسمیِ پست — عمومی، فقطخواندنی ----------
          پارامترها: province، city (نامِ فارسیِ همان که فرمِ خرید می‌فرستد)
-         و total (جمعِ کالاها به تومان). جواب: نرخِ پنل و اگر پستکس روشن و
-         در دسترس باشد نرخِ زنده؛ هر شکستِ پستکس بی‌صدا به نرخ‌نامه برمی‌گردد. */
+         و total (جمعِ کالاها به تومان). جواب: نرخِ پنل و اگر تعرفهٔ
+         روشن باشد نرخِ محاسبه‌شدهٔ داخلی؛ هر شکست بی‌صدا به نرخ‌نامه
+         برمی‌گردد. هیچ API بیرونی‌ای در کار نیست. */
       if (path === '/api/shipping/quote' && request.method === 'GET') {
         const cfg = await siteCfg(env);
         const province = url.searchParams.get('province') || '';
@@ -992,21 +789,17 @@ export default {
         let live = null;
         let liveReason = null;
         if (!free) {
-          try { live = await postexQuote(env, cfg, province, city, total); }
+          try { live = await tariffQuote(env, cfg, province, city, total); }
           catch (e) {
             live = null;
-            /* v48 — دلیلِ «نرخ نیامد» در جواب می‌آید (بدونِ هیچ رازِ حساس)؛
-               پستکسِ خاموش دلیل نیست، حالتِ عادی است و گزارش نمی‌شود.
-               خطاهایِ postexFetch (قطعیِ شبکه، وضعیتِ HTTP) reason ندارند؛
-               پیامِ خودشان دلیلِ گویا است و همان می‌رود */
+            /* دلیلِ «نرخ نیامد» در جواب می‌آید (بدونِ هیچ رازِ حساس)؛
+               تعرفهٔ خاموش دلیل نیست، حالتِ عادی است و گزارش نمی‌شود */
             if (e && e.reason !== 'postex_off') {
               liveReason = (e && e.message) || String((e && e.reason) || 'خطا');
             }
           }
         }
         const outQ = { ok: true, free: free, panel: panel, live: free ? null : live };
-        /* v52 — اگر نرخِ زنده با جایگزین (مرکزِ استان) حساب شده باشد،
-           دلیلش شفاف بالا می‌آید تا مدیر و مشتری بدانند نرخِ کدام شهر است */
         if (live && live.note) outQ.note = live.note;
         if (liveReason) outQ.liveReason = liveReason;
         return json(outQ, 200, origin);
@@ -1075,91 +868,37 @@ export default {
           return json({ ok: true, result: r }, 200, origin);
         }
 
-        /* ---------- v44: پستکس — وضعیت و آزمایشِ اتصال ---------- */
+        /* ---------- v55: هزینهٔ ارسال (تعرفهٔ رسمیِ پست) — وضعیت و آزمایش ----------
+           دیگر هیچ اتصالِ بیرونی‌ای نیست. آزمایش، سه نرخِ نمونه (درون‌استانی،
+           همجوار، غیرهمجوار) و یک quote واقعی با مقصدِ تهران را حساب و نشان
+           می‌دهد؛ همیشه فوری جواب می‌دهد. */
         if (path === '/api/admin/postex/status' && request.method === 'GET') {
           const cfg = await siteCfg(env);
-          return json({ ok: true, token: !!env.POSTEX_TOKEN, cfg: cfg.postex || {} }, 200, origin);
+          return json({ ok: true, token: false, cfg: cfg.postex || {} }, 200, origin);
         }
         if (path === '/api/admin/postex/test' && request.method === 'POST') {
-          if (!env.POSTEX_TOKEN) return json({ ok: false, error: 'توکنِ پستکس در Cloudflare ثبت نشده است (Secret با نامِ POSTEX_TOKEN)' }, 200, origin);
-          pxDownUntil = 0;   /* آزمایشِ دستی همیشه از نو تلاش می‌کند، حتی وقتی مدارشکن باز است */
-          try {
-            /* دو درخواستِ موازی: بدترین حالت ~۶ ثانیه است و از مهلتِ ۱۰ ثانیه‌ایِ
-               مرورگرِ پنل کمتر می‌ماند — قبلاً درخواستِ معلق، دکمه را برای همیشه
-               روی «در حالِ آزمایش…» نگه می‌داشت */
-            const rs = await Promise.allSettled([
-              postexFetch(env, '/api/v1/locality/provinces'),
-              postexFetch(env, '/api/v1/common/boxes')
-            ]);
-            const provs = rs[0].status === 'fulfilled' ? rs[0].value : null;
-            const boxes = rs[1].status === 'fulfilled' ? rs[1].value : null;
-            const bad = rs.find(function (r) { return r.status === 'rejected'; });
-            if (!provs && !boxes) {
-              const e = bad && bad.reason;
-              return json({ ok: false, error: 'پستکس جواب نداد: ' + (e && e.message ? e.message : 'خطا') }, 200, origin);
-            }
-            const pArr = Array.isArray(provs) ? provs : (provs && (provs.data || provs.result || provs.provinces)) || [];
-            const bArr = Array.isArray(boxes) ? boxes : (boxes && (boxes.data || boxes.result || boxes.boxes)) || [];
-            const boxList = bArr.map(function (b) {
-              return {
-                id: b.id != null ? b.id : b.box_type_id,
-                name: b.name || b.title || b.box_name || '',
-                dims: (b.length != null && b.width != null) ? (b.length + '×' + b.width + '×' + (b.height != null ? b.height : '?')) : ''
-              };
-            }).filter(function (b) { return b.id != null; });
-            const out = { ok: true, provinces: pArr.length, boxes: boxList, authStyle: pxAuthStyle || 'bearer' };
-            if (bad) out.note = 'بخشی از جوابِ پستکس ناقص آمد: ' + (bad.reason && bad.reason.message ? bad.reason.message : 'خطا');
-            /* v48 — ابعادِ رسمیِ جعبه‌ها در کش می‌ماند تا درخواستِ نرخ با
-               همان ابعاد برود، نه با اعدادِ تایپ‌شدهٔ پنل */
-            if (boxList.length) {
-              pxBoxCache = { at: Date.now(), list: boxList.map(function (b) {
-                const d = String(b.dims || '').split('×');
-                return { id: b.id, length: Number(d[0]) || 0, width: Number(d[1]) || 0, height: Number(d[2]) || 0, weight: 0 };
-              }) };
-            }
-            /* v48 — آزمونِ واقعیِ نرخ: اتصالِ سالم کافی نیست؛ اگر شهرِ مبدأ
-               یا ابعاد رد شود، خرید بی‌صدا به نرخ‌نامهٔ پنل برمی‌گشته و
-               هیچ‌کس نمی‌فهمید. حالا همین‌جا یک نرخِ آزمایشی گرفته می‌شود
-               و اگر نیامد، دلیلِ دقیقش در پیامِ دکمه می‌آید. */
+          const cfg = await siteCfg(env);
+          const out = { ok: true, engine: 'تعرفهٔ رسمیِ پست ۱۴۰۵ — محاسبهٔ داخلی، بدونِ API بیرونی' };
+          const pc = cfg.postex || {};
+          const origin = pc.originProvince || 'اصفهان';
+          const samples = [];
+          for (const dest of [origin, 'قم', 'تهران']) {
             try {
-              const cfgT = await siteCfg(env);
-              if (cfgT && cfgT.postex && cfgT.postex.enabled) {
-                const dest = normFa(cfgT.postex.fromCity || '') === normFa('تهران') ? 'کرج' : 'تهران';
-                out.quoteTest = await Promise.race([
-                  postexQuote(env, cfgT, '', dest, 500000).then(function (q) {
-                    return q && q.cost > 0 ? { ok: true, cost: q.cost, dest: dest, note: q.note || '' }
-                      : { ok: false, error: 'نرخ نیامد' };
-                  }, function (e) {
-                    return { ok: false, error: (e && e.message) || 'خطا' };
-                  }),
-                  new Promise(function (res) {
-                    setTimeout(function () { res({ ok: false, error: 'آزمونِ نرخ بیش از ۸ ثانیه طول کشید؛ دکمه را دوباره بزن' }); }, 8000);
-                  })
-                ]);
-              }
-            } catch (eQ) { out.quoteTest = { ok: false, error: (eQ && eQ.message) || 'خطا' }; }
-            return json(out, 200, origin);
-          } catch (e) {
-            return json({ ok: false, error: 'پستکس جواب نداد: ' + (e && e.message ? e.message : 'خطا') }, 200, origin);
+              const q = await tariffQuote(env, cfg, dest, dest, 500000);
+              samples.push({ province: dest, ok: true, cost: q.cost, note: q.note });
+            } catch (e) {
+              samples.push({ province: dest, ok: false, message: (e && e.message) || String(e) });
+            }
           }
-        }
-
-        /* ---------- v50: جست‌وجویِ شهر در فهرستِ پستکس ----------
-           مدیر با بخشی از نام (مثلاً «کاش») نامِ واقعیِ شهر در پستکس را
-           پیدا می‌کند و همان را دقیقاً در فیلدِ «شهرِ مبدأ» می‌گذارد */
-        if (path === '/api/admin/postex/cities' && request.method === 'GET') {
-          if (!env.POSTEX_TOKEN) return json({ ok: false, error: 'توکنِ پستکس در Cloudflare ثبت نشده است (Secret با نامِ POSTEX_TOKEN)' }, 200, origin);
-          const q = normFa(url.searchParams.get('q') || '');
+          out.samples = samples;
+          const dest = normFa(origin) === normFa('تهران') ? 'کرج' : 'تهران';
           try {
-            const map = await pxCityMap(env);
-            const all = Object.keys(map);
-            const matches = q ? all.filter(function (k) {
-              return k.indexOf(q) !== -1 || q.indexOf(k) !== -1;
-            }).slice(0, 20) : [];
-            return json({ ok: true, total: all.length, matches: matches }, 200, origin);
+            const q = await tariffQuote(env, cfg, dest, dest, 500000);
+            out.quoteTest = { ok: true, cost: q.cost, dest: dest, note: q.note || '' };
           } catch (e) {
-            return json({ ok: false, error: (e && e.message) || 'پستکس در دسترس نیست' }, 200, origin);
+            out.quoteTest = { ok: false, error: (e && e.message) || 'خطا' };
           }
+          return json(out, 200, origin);
         }
 
         /* ---------- پیامکِ بانکی: تأییدِ خودکار با مبلغِ انگشت‌نگار ----------
