@@ -296,15 +296,27 @@ async function pxBoxes(env) {
   if (list.length) pxBoxCache = { at: Date.now(), list: list };
   return pxBoxCache.list;
 }
+/* v49 — وقتی نامِ شهر در فهرستِ پستکس نیست، نزدیک‌ترین نام‌هایِ واقعیِ همان
+   فهرست پیشنهاد می‌شوند تا مدیر ببیند پستکس شهر را با چه نامی می‌شناسد
+   (مثلاً «کاشان» شاید در پستکس با نامِ دیگری ثبت باشد) */
+function pxClosest(q, map) {
+  const n = normFa(q || '');
+  if (!n) return '';
+  const hits = Object.keys(map).filter(function (k) {
+    return k.indexOf(n) !== -1 || n.indexOf(k) !== -1;
+  }).slice(0, 6);
+  if (!hits.length) return '';
+  return '؛ نزدیک‌ترین نام‌ها در پستکس: «' + hits.join('»، «') + '»';
+}
 async function postexQuote(env, cfg, province, city, itemsTotal) {
   const pc = cfg && cfg.postex;
   if (!pc || !pc.enabled || !env.POSTEX_TOKEN) throw pxErr('postex_off', 'نرخِ زندهٔ پست خاموش است');
   const map = await pxCityMap(env);
   if (!map || !Object.keys(map).length) throw pxErr('cities_empty', 'فهرستِ شهرهایِ پستکس خالی آمد');
   const from = map[normFa(pc.fromCity || '')];
-  if (!from) throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد؛ نامِ شهرِ انبار را در پنل چک کن');
+  if (!from) throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(pc.fromCity, map) + '؛ نامِ شهرِ انبار را دقیقاً مثلِ یکی از همین نام‌ها در پنل بنویس');
   const to = map[normFa(city)];
-  if (!to) throw pxErr('to_city_not_found', 'شهرِ مقصدِ «' + (city || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد');
+  if (!to) throw pxErr('to_city_not_found', 'شهرِ مقصدِ «' + (city || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(city, map));
   let dims = { length: Number(pc.lenCm) || 20, width: Number(pc.widCm) || 15, height: Number(pc.heiCm) || 5, weight: Number(pc.weightGrams) || 500 };
   try {
     const boxes = await pxBoxes(env);

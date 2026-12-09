@@ -544,6 +544,15 @@ check('شهرِ مبدأِ ناشناس → live:null و liveReason با نام�
   typeof jqBadCity.liveReason === 'string' && jqBadCity.liveReason.includes('ناشناس'), JSON.stringify(jqBadCity));
 sitePostex.postex.fromCity = 'تهران';
 
+/* v49 — نامِ نزدیک ولی نادقیق → liveReason نزدیک‌ترین نامِ واقعیِ پستکس را پیشنهاد می‌دهد */
+__resetCaches();
+sitePostex.postex.fromCity = 'شیر';
+const qNear = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('فارس') + '&city=' + encodeURIComponent('نجف‌آباد') + '&total=300000'), envPx, {});
+const jqNear = await qNear.json();
+check('شهرِ مبدأِ نادقیق («شیر») → liveReason «شیراز» را پیشنهاد می‌دهد', jqNear.live === null &&
+  typeof jqNear.liveReason === 'string' && jqNear.liveReason.includes('شیراز'), JSON.stringify(jqNear));
+sitePostex.postex.fromCity = 'تهران';
+
 /* پنلِ مدیر: وضعیت و آزمایشِ اتصال */
 __resetCaches();
 globalThis.fetch = mockWithPostex('ok');
