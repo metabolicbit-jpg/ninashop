@@ -1050,19 +1050,19 @@
     var v = document.getElementById('px-vat'); if (v) v.checked = p.vatPct !== 0;   /* v56 — پیش‌فرضِ روشن */
   }
   function savePostex() {
-    data.site.postex = data.site.postex || {};
-    var p = data.site.postex;
-    p.enabled = get('px-mode') === 'on';
-    p.service = get('px-service') === 'base' ? 'base' : 'pishtaz';
-    p.originProvince = get('px-origin-prov') || 'اصفهان';
-    p.weightGrams = Math.max(100, Number(R.normDigits(get('px-weight'))) || 500);
-    var pk = Number(R.normDigits(get('px-packaging')));
-    p.packagingGrams = (isFinite(pk) && pk >= 0) ? pk : 50;
-    var b = Number(R.normDigits(get('px-buffer')));
-    p.bufferPct = (isFinite(b) && b >= 0 && b <= 50) ? b : 5;
-    var w = document.getElementById('px-wide'); p.surchargeWide = !!(w && w.checked);
-    var m = document.getElementById('px-metro'); p.surchargeMetro = !!(m && m.checked);
-    var v = document.getElementById('px-vat'); p.vatPct = (v && v.checked) ? 10 : 0;   /* v56 */
+    /* v56 — شیءِ تازه: کلیدهایِ کهنهٔ پستکس (fromCity، boxId و…) از پیکربندی پاک می‌مانند */
+    var w = document.getElementById('px-wide'), m = document.getElementById('px-metro'), v = document.getElementById('px-vat');
+    data.site.postex = {
+      enabled: get('px-mode') === 'on',
+      service: get('px-service') === 'base' ? 'base' : 'pishtaz',
+      originProvince: get('px-origin-prov') || 'اصفهان',
+      weightGrams: Math.max(100, Number(R.normDigits(get('px-weight'))) || 500),
+      packagingGrams: (function () { var x = Number(R.normDigits(get('px-packaging'))); return (isFinite(x) && x >= 0) ? x : 50; })(),
+      bufferPct: (function () { var x = Number(R.normDigits(get('px-buffer'))); return (isFinite(x) && x >= 0 && x <= 50) ? x : 5; })(),
+      vatPct: (v && v.checked) ? 10 : 0,
+      surchargeWide: !!(w && w.checked),
+      surchargeMetro: !!(m && m.checked)
+    };
     saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'تنظیماتِ هزینهٔ ارسال ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
