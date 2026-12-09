@@ -177,6 +177,8 @@ let pxAuthStyle = '';
 let pxCityCache = { at: 0, map: null };
 /* v52.2 — مقدارِ PaymentType که پستکس پذیرفت، در حافظهٔ ماژول (به‌ازایِ هر isolate) */
 let payTypeCache = null;
+let payKeyCache = null;        /* v53 — سبکِ کلیدِ برنده: 'paymentType' یا 'PaymentType' */
+let pxPayTypesCache = null;    /* v53 — مقادیرِ آموخته‌شده از common/payment-methods */
 /* v44.1: هر درخواستِ پستکس حداکثر ۶ ثانیه فرصت دارد. قبلاً اگر
    api.postex.ir به درخواستِ سرورهایِ خارجی (کلودفلر) جواب نمی‌داد،
    fetch تا ابد معلق می‌ماند: دکمهٔ «آزمایشِ اتصال» برای همیشه روی
@@ -369,8 +371,7 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
     from_city_code: from.code,
     parcels: [{
       to_city_code: to.code,
-      /* v52.2 — پستکس این فیلد را اجباری کرده (خطایِ ۴۰۰: PaymentType required) */
-      paymentType: null,
+      /* v53 — paymentType per-probe ست می‌شود (مقدار و سبکِ کلید) */
       parcel_properties: {
         box_type_id: Number(pc.boxId) || 1,
         length: dims.length,
@@ -381,24 +382,59 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
       }
     }]
   };
-  /* v52.2 — ارزش‌هایِ مجازِ PaymentType در هیچ منبعِ عمومی‌ای ثبت نشده؛ پس چند
-     مقدارِ محتمل را به‌ترتیب امتحان می‌کنیم و اولینِ پذیرفته‌شده را در حافظهٔ
-     ماژول نگه می‌داریم تا درخواست‌هایِ بعدی از همان شروع شوند. فقط خطایِ ۴۰۰
-     (اعتبارسنجی) مقدارِ بعدی را امتحان می‌کند؛ بقیهٔ خطاها همان‌جا بالا می‌آیند. */
-  const PAY_TYPES = ['prepaid', 'پیشکرایه', 1, 'PrePaid', 'postpaid', 'cod'];
+  /* v53 — مقادیرِ مجازِ payment_type را از خودِ پستکس بیاموز:
+     GET /api/v1/common/payment-methods فهرستِ شیوه‌هایِ پرداختِ قابلِ
+     استفاده را می‌دهد (مستنداتِ رسمی). جوابِ هر شکلی می‌تواند باشد؛
+     رشته‌ها و عددهایِ کوتاهش را برمی‌داریم و سرِ فهرستِ کاندیدها
+     می‌گذاریم. شکستش بی‌اهمیت است (فهرستِ خالی). کشِ ۲۴ ساعته. */
+  let learned = [];
+  try {
+    if (pxPayTypesCache && Date.now() - pxPayTypesCache.at < 86400000) {
+      learned = pxPayTypesCache.list;
+    } else {
+      const pm = await postexFetch(env, '/api/v1/common/payment-methods', { method: 'GET' });
+      const list = [];
+      (function walk(v) {
+        if (v == null || list.length >= 12) return;
+        if (typeof v === 'string') { const s = v.trim(); if (s && s.length <= 24 && list.indexOf(s) === -1) list.push(s); return; }
+        if (typeof v === 'number') { if (list.indexOf(v) === -1) list.push(v); return; }
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (typeof v === 'object') Object.values(v).forEach(walk);
+      })(pm);
+      if (list.length) { learned = list; pxPayTypesCache = { at: Date.now(), list: list }; }
+    }
+  } catch (e) { learned = []; }
+  /* مقالهٔ خودِ پستکس: پیش‌کرایه، پس‌کرایه، پرداختِ در محل (cod)،
+     ارسالِ رایگان و خریدوفروشِ امن (امنیتیو). */
+  const PAY_TYPES = learned.concat(['prepaid', 'پیشکرایه', 1, 'PrePaid', 'postpaid', 'cod', 'free', 'amniato']);
   const candidates = (payTypeCache !== null && PAY_TYPES.indexOf(payTypeCache) !== -1)
     ? [payTypeCache].concat(PAY_TYPES.filter(function (t) { return t !== payTypeCache; }))
     : PAY_TYPES;
   let data = null;
   let lastPayErr = null;
+  let payKey = payKeyCache || 'paymentType';   /* v53 — سبکِ کلیدِ برنده هم آموخته می‌شود */
   for (const pt of candidates) {
-    body.parcels[0].paymentType = pt;
+    body.parcels[0][payKey] = pt;
     let res = null;
     try {
       res = await postexFetch(env, '/api/v1/shipping/quotes', { method: 'POST', body: JSON.stringify(body) });
     } catch (e) {
-      if (e && e.status === 400) { lastPayErr = e; continue; }
-      throw e;
+      if (e && e.status === 400) {
+        /* «PaymentType اجباری است» در حالی‌که فیلد را فرستاده‌ایم یعنی
+           اتصالِ JSON به حروفِ بزرگ/کوچک حساس است: همان مقدار را با
+           کلیدِ PascalCase دوباره امتحان کن و سبکِ برنده را به‌خاطر بسپار. */
+        if (payKey === 'paymentType' && e.message && /PaymentType/i.test(e.message) && /required/i.test(e.message)) {
+          delete body.parcels[0].paymentType;
+          payKeyCache = payKey = 'PaymentType';
+          body.parcels[0].PaymentType = pt;
+          try {
+            res = await postexFetch(env, '/api/v1/shipping/quotes', { method: 'POST', body: JSON.stringify(body) });
+          } catch (e2) {
+            if (e2 && e2.status === 400) { lastPayErr = e2; continue; }
+            throw e2;
+          }
+        } else { lastPayErr = e; continue; }
+      } else throw e;
     }
     if (res) { payTypeCache = pt; data = res; break; }
     lastPayErr = pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
