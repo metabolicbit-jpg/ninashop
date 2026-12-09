@@ -85,6 +85,13 @@
     createOrder: function (items, buyer) {
       return request('POST', '/api/orders', { items: items, buyer: buyer });
     },
+    /* ثبتِ سفارشِ محلی (v47): سفارشی که در قطعیِ شبکه با کدِ محلی ساخته شده،
+       بعداً با همان کد رویِ سرور ثبت می‌شود تا در پنل دیده شود */
+    registerLocal: function (order) {
+      return request('POST', '/api/orders/register-local', {
+        code: order.code, items: order.items, buyer: order.buyer, created: order.created
+      });
+    },
     /* وضعیتِ عمومیِ سفارش (بدونِ اطلاعاتِ شخصی) */
     status: function (code) {
       return request('GET', '/api/orders/' + encodeURIComponent(code));

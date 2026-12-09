@@ -371,6 +371,19 @@
               '<div class="panel-card"><h3>' + R.icon('info') + ' سفارش در این مرورگر پیدا نشد</h3>' +
               '<p class="hint">سفارش‌ها فقط در گوشیِ خودت ذخیره می‌شوند؛ اگر همین‌جا سفارش دادی، از فهرستِ پایین انتخاب کن.</p></div>' +
               myOrdersHTML('');
+          } else if (o.local && window.NinaAPI && window.NinaAPI.registerLocal) {
+            /* v47 — سفارشِ محلی (ساخته‌شده در قطعیِ شبکه): همین حالا که
+               صفحه باز است و شبکه احتمالاً وصل است، آن را با همان کد رویِ
+               سرور ثبت کن تا در پنلِ فروشگاه دیده شود. اگر مبلغِ سرور با
+               مبلغِ دیده‌شده فرق کرد (قیمتِ کالا عوض شده باشد)، مبلغِ تازه
+               جایگزین می‌شود. */
+            window.NinaAPI.registerLocal(o).then(function (res) {
+              o.local = false; o.remote = true;
+              if (res && res.pricing) o.pricing = res.pricing;
+              if (res && res.expiresAt) o.expiresAt = Number(res.expiresAt);
+              Pay.putMyOrder(o);
+              renderOrder(o);
+            }).catch(function () { renderOrder(o); });
           } else renderOrder(o);
         } else renderList();
         R.paintIcons();

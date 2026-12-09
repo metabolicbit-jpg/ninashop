@@ -601,6 +601,54 @@ export default {
         return json({ ok: true, code: code, pricing: pricing, expiresAt: now + ORDER_TTL_HOURS * 3600000 }, 200, origin);
       }
 
+      /* ---------- مشتری: ثبتِ سفارشِ محلی (v47) ----------
+         وقتی اینترنتِ خریدار قطع بوده، سفارش با کدِ محلی ساخته شده و
+         مبلغِ انگشت‌نگارش را دیده و شاید پرداخته است. این مسیر همان
+         سفارش را با همان کد در D1 ثبت می‌کند تا در پنل دیده شود و
+         واریزی‌اش با تطبیقِ مبلغ پیدا شود. فرمولِ کد و انگشت‌نگارِ
+         سمتِ مرورگر با سرور یکی است، پس مبلغِ دیده‌شده همان مبلغِ
+         نهایی است؛ قیمتِ کالاها این‌جا دوباره از products.json
+         تطبیق داده می‌شود. تکراری بودنِ کد بی‌خطر است (idempotent). */
+      if (path === '/api/orders/register-local' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body || !/^N-[A-Z0-9]{6,8}$/.test(String(body.code || '')))
+          return json({ error: 'کدِ سفارش نامعتبر است' }, 400, origin);
+        const b = body.buyer || {};
+        if (!b.name || String(b.name).trim().length < 3) return json({ error: 'نام را کامل بنویس' }, 400, origin);
+        if (!validPhone(b.phone)) return json({ error: 'شمارهٔ موبایل نامعتبر است' }, 400, origin);
+        if (!b.address || String(b.address).trim().length < 10) return json({ error: 'نشانی را کامل بنویس' }, 400, origin);
+        const buyerEmail = String(b.email || '').trim().toLowerCase();
+        if (b.email && !validEmail(buyerEmail)) return json({ error: 'ایمیل نامعتبر است' }, 400, origin);
+
+        const ex = await env.DB.prepare('SELECT code,pricing FROM orders WHERE code=?1').bind(String(body.code)).first();
+        if (ex) return json({ ok: true, existed: true, code: ex.code, pricing: JSON.parse(ex.pricing) }, 200, origin);
+
+        const priced = await priceItems(env, body.items, b);
+        if (priced.error) return json({ error: priced.error }, 400, origin);
+
+        const code = String(body.code);
+        const pricing = {
+          itemsTotal: priced.itemsTotal,
+          shipping: priced.shipping,
+          offset: uniqueOffset(code),
+          payAmount: priced.itemsTotal + priced.shipping + uniqueOffset(code)
+        };
+        const now = Date.now();
+        const createdAt = Number(body.created) || now;
+        const expiresAt = createdAt + ORDER_TTL_HOURS * 3600000;
+        await env.DB.prepare(
+          'INSERT INTO orders (code,status,items,pricing,buyer_name,buyer_phone,buyer_province,buyer_city,buyer_address,buyer_note,buyer_email,created_at,expires_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)'
+        ).bind(
+          code, 'created', JSON.stringify(priced.items), JSON.stringify(pricing),
+          String(b.name).trim(), normDigits(b.phone), b.province || '', b.city || '',
+          String(b.address).trim(), b.note || '', buyerEmail, createdAt, expiresAt, now
+        ).run();
+
+        pushLater(ctx, env, 'سفارشِ محلی ثبت شد',
+          code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim() + ' (ساخته‌شده در قطعیِ شبکه، حالا به سرور رسید)', '/admin/index.html');
+        return json({ ok: true, code: code, pricing: pricing, expiresAt: expiresAt }, 200, origin);
+      }
+
       /* ---------- مشتری: وضعیتِ عمومیِ سفارش (بدونِ PII) ---------- */
       const mStatus = path.match(/^\/api\/orders\/([A-Z0-9-]+)$/);
       if (mStatus && request.method === 'GET') {

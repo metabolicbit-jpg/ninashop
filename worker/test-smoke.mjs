@@ -577,6 +577,40 @@ const qOff = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/
 const jqOff = await qOff.json();
 check('پستکسِ خاموش → live:null، هیچ درخواستی به پستکس نمی‌رود', qOff.status === 200 && jqOff.live === null && postexCalls.length === 0, JSON.stringify(jqOff) + ' calls:' + postexCalls.length);
 
+/* ---------- v47: ثبتِ سفارشِ محلی رویِ سرور (با fetchِ شبیه‌سازی‌شده) ---------- */
+{
+  const localCode = 'N-AB2X9K4';
+  const rl1 = await worker.fetch(new Request('https://api.banooi.ir/api/orders/register-local', {
+    method: 'POST', headers: H,
+    body: JSON.stringify({
+      code: localCode, created: Date.now() - 3600000,
+      items: [{ id: products[0].id, qty: 1, size: 'M', color: '' }],
+      buyer: { name: 'مینا رضایی', phone: '۰۹۳۵۱۲۳۴۵۶۷', province: 'اصفهان', city: 'کاشان', address: 'خیابانِ فاضل، پلاک ۵، واحد ۲' }
+    })
+  }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+  const jl1 = await rl1.json();
+  check('register-local → 200 با همان کدِ محلی', rl1.status === 200 && jl1.code === localCode, JSON.stringify(jl1));
+  check('register-local: مبلغ = جمعِ تطبیق‌شده + ارسال + آفستِ همان کد', jl1.pricing && jl1.pricing.payAmount === jl1.pricing.itemsTotal + jl1.pricing.shipping + jl1.pricing.offset, JSON.stringify(jl1.pricing));
+  /* شبیه‌سازیِ «این کد قبلاً ثبت شده»: first() از __firstRow می‌خواند */
+  globalThis.__firstRow = { code: localCode, pricing: JSON.stringify(jl1.pricing) };
+  const rl2 = await worker.fetch(new Request('https://api.banooi.ir/api/orders/register-local', {
+    method: 'POST', headers: H,
+    body: JSON.stringify({
+      code: localCode,
+      items: [{ id: products[0].id, qty: 1, size: 'M', color: '' }],
+      buyer: { name: 'مینا رضایی', phone: '۰۹۳۵۱۲۳۴۵۶۷', province: 'اصفهان', city: 'کاشان', address: 'خیابانِ فاضل، پلاک ۵، واحد ۲' }
+    })
+  }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+  const jl2 = await rl2.json();
+  check('register-local تکراری → existed:true و سفارشِ دوباره ثبت نمی‌شود', rl2.status === 200 && jl2.existed === true, JSON.stringify(jl2));
+  globalThis.__firstRow = null;
+  const rbad = await worker.fetch(new Request('https://api.banooi.ir/api/orders/register-local', {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ code: 'BAD-CODE!', items: [], buyer: {} })
+  }), { DB: db, ADMIN_TOKEN: 'test-token' }, {});
+  check('register-local با کدِ نامعتبر → 400', rbad.status === 400, String(rbad.status));
+}
+
 globalThis.fetch = realFetch;
 console.log(fail ? `\n${fail} شکست` : '\nهمه‌چیز سبز است');
 process.exit(fail ? 1 : 0);
