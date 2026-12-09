@@ -220,7 +220,15 @@ async function postexFetch(env, path, init) {
        سبک‌هایِ دیگر بی‌فایده است */
     if (!res) break;
     if (res.status === 401 || res.status === 403) { lastAuth = res.status; continue; }   /* سبکِ بعدیِ هدر */
-    if (!res.ok) { const e = new Error('پستکس: HTTP ' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) {
+      /* v52.1: متنِ خطایِ خودِ پستکس را هم بیاور («HTTP 400» تنها نمی‌گوید
+         چرا رد شد؛ پستکس معمولاً دلیلش را در بدنهٔ جواب می‌نویسد) */
+      let detail = '';
+      try { detail = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 220); } catch (e) {}
+      const e = new Error('پستکس: HTTP ' + res.status + (detail ? ' — ' + detail : ''));
+      e.status = res.status;
+      throw e;
+    }
     pxAuthStyle = s;
     pxDownUntil = 0;
     const text = await res.text();

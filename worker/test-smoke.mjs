@@ -451,6 +451,9 @@ function mockWithPostex(mode) {
       postexCalls.push({ u: u, method: (init && init.method) || 'GET', body: (init && init.body) || null });
       if (mode === 'down') return null;                       /* شبکه به پستکس نمی‌رسد */
       if (mode === 'authfail') return new Response('unauthorized', { status: 401 });
+      if (mode === 'bad400' && u.includes('/shipping/quotes')) {
+        return new Response(JSON.stringify({ message: 'box_type_id نامعتبر است' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
       if (u.includes('/locality/cities/all')) {
         return new Response(JSON.stringify({ data: [
           { code: 1, name: 'تهران', province: 'تهران' },
@@ -587,6 +590,16 @@ check('v52 مقصدِ «میبد» با استانِ «یزد» (در فهرست
   typeof jqNoProv.liveReason === 'string' && jqNoProv.liveReason.includes('میبد'), JSON.stringify(jqNoProv));
 
 sitePostex.postex.fromCityFallback = '';
+
+/* v52.1 — پستکس با ۴۰۰ رد کرد: متنِ بدنهٔ جوابش باید در liveReason بیاید */
+__resetCaches();
+globalThis.fetch = mockWithPostex('bad400');
+const q400 = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('تهران') + '&city=' + encodeURIComponent('تهران') + '&total=190000'), envPx, {});
+const jq400 = await q400.json();
+check('v52.1 خطایِ ۴۰۰ پستکس → liveReason متنِ بدنهٔ پستکس را هم دارد',
+  q400.status === 200 && jq400.live === null &&
+  typeof jq400.liveReason === 'string' && jq400.liveReason.includes('HTTP 400') && jq400.liveReason.includes('box_type_id'), JSON.stringify(jq400));
+globalThis.fetch = mockWithPostex('ok');
 
 /* پنلِ مدیر: وضعیت و آزمایشِ اتصال */
 __resetCaches();
