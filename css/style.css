@@ -1268,6 +1268,36 @@ html[data-theme='night'] .log-item.err { background: #3a2222; }
 .sum-total b {
   color: var(--primary); font-size: 1.15rem;
 }
+/* v58 — انتخابِ بسته‌بندی (پاکت/کارتن) در ثبتِ سفارش و فاکتورِ شفافِ پرداخت */
+.pack-pick {
+  margin: 12px 0 4px; border: 1px solid var(--border);
+  border-radius: var(--r); overflow: hidden; background: var(--surface2);
+}
+.pack-title {
+  display: flex; align-items: center; gap: 6px;
+  padding: 10px 14px 8px; font-size: .85rem; font-weight: 700; color: var(--text);
+}
+.pack-opt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-top: 1px solid var(--border);
+  cursor: pointer; transition: background .15s ease;
+}
+.pack-opt:hover { background: color-mix(in srgb, var(--primary) 6%, transparent); }
+.pack-opt.sel { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.pack-opt input { accent-color: var(--primary); flex: none; }
+.pack-body { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.pack-body b { font-size: .9rem; color: var(--text); }
+.pack-body small { font-size: .74rem; color: var(--muted); line-height: 1.6; }
+.pack-price { font-size: .82rem; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.invoice-box {
+  border: 1px dashed var(--border); border-radius: var(--r);
+  padding: 10px 14px 12px; margin-bottom: 12px; background: var(--surface2);
+}
+.invoice-title {
+  display: flex; align-items: center; gap: 6px;
+  font-size: .85rem; font-weight: 700; color: var(--text); margin-bottom: 2px;
+}
+.invoice-box .sum-row { font-size: .86rem; padding: 6px 0; }
 .btn-block { width: 100%; justify-content: center; }
 .empty-cart { text-align: center; padding: 34px 20px; }
 .empty-cart .btn { margin-top: 12px; }

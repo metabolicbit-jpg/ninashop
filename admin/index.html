@@ -356,10 +356,16 @@
             </div>
           </div>
           <div class="field-row">
-            <div class="field"><label>هزینهٔ بسته‌بندی (تومان — پاکت یا کارتنِ هر سفارش)</label>
+            <div class="field"><label>هزینهٔ پاکت (تومان — پاکتِ پستیِ هر سفارش)</label>
               <input id="px-packcost" type="number" inputmode="numeric" min="0" step="500" placeholder="0">
-              <p class="hint" style="margin:6px 0 0">قیمتِ پاکت/کارتنِ خودت را بنویس (نه خدمتِ بسته‌بندیِ پست؛ نرخ‌نامهٔ پست می‌گوید خدمتش «بدونِ احتسابِ قیمتِ لفاف» است). این مبلغ ثابت رویِ نرخِ ارسالِ مشتری اضافه می‌شود. صفر = بدونِ هزینه.</p>
+              <p class="hint" style="margin:6px 0 0">قیمتِ پاکتِ خودت را بنویس (نه خدمتِ بسته‌بندیِ پست؛ نرخ‌نامهٔ پست می‌گوید خدمتش «بدونِ احتسابِ قیمتِ لفاف» است). این مبلغِ ثابت در فاکتورِ مشتری جدا نشان داده می‌شود. صفر = بدونِ هزینه.</p>
             </div>
+            <div class="field"><label>هزینهٔ کارتن (تومان — اگر مشتری کارتن بخواهد)</label>
+              <input id="px-boxcost" type="number" inputmode="numeric" min="0" step="500" placeholder="0">
+              <p class="hint" style="margin:6px 0 0">اگر بیشتر از صفر باشد، در صفحهٔ ثبتِ سفارش مشتری می‌تواند بینِ «پاکتِ پستی» و «کارتنِ سفت» انتخاب کند و اختلافِ قیمت را ببیند. صفر = انتخابِ کارتن نشان داده نمی‌شود.</p>
+            </div>
+          </div>
+          <div class="field-row">
             <div class="field"><label>حاشیهٔ احتیاط (درصد، رویِ نرخِ رسمی اضافه می‌شود)</label>
               <input id="px-buffer" type="number" inputmode="numeric" min="0" max="50" step="1" placeholder="5">
               <p class="hint" style="margin:6px 0 0">هزینهٔ ارسال برایِ مشتری «علی‌الحساب» است؛ اگر هزینهٔ نهاییِ پست کمتر از این عدد شد، مابه‌التفاوت به مشتری عودت داده می‌شود. پیش‌فرضِ ۵٪ هزینه‌هایِ بسته‌بندی و رفت‌وآمدِ دفترِ پست را پوشش می‌دهد.</p>
@@ -677,7 +683,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v57';
+      var EXPECTED = 'v58';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

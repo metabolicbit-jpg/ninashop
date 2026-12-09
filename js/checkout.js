@@ -48,11 +48,30 @@
     /* v41 — هزینهٔ پست بر اساسِ استان/شهرِ انتخابی (نرخِ پنلِ مدیر).
        اگر هنوز استان انتخاب نشده باشد، جایِ عدد «پس از انتخابِ استان» می‌آید. */
     var ship = shipFor(selProv, selCity, itemsTotal);
+    var pack = packCharge(itemsTotal);   /* v58 — بسته‌بندیِ انتخابی، جدا از پست */
     var shipTxt = (!selProv && shipCfg()) ? 'پس از انتخابِ استان'
       : (ship ? R.faPrice(ship) + ' تومان' : 'رایگان');
     var rates = shipCfg();
     var freeHint = (rates && rates.freeAbove)
       ? ' خریدِ بالایِ ' + R.faPrice(Number(rates.freeAbove)) + ' تومان، ارسالِ رایگان دارد.'
+      : '';
+    /* v58 — انتخابِ بسته‌بندی: فقط وقتی هزینهٔ کارتن در پنل ثبت شده باشد
+       نمایش داده می‌شود؛ وگرنه پاکتِ پیش‌فرض بی‌سروصدا به کار می‌رود */
+    var px = site.postex || {};
+    var boxCost = Number(px.boxCostToman) || 0;
+    var packetCost = Number(px.packagingCostToman) || 0;
+    var packPick = boxCost > 0
+      ? '<div class="pack-pick" id="packPick">' +
+          '<div class="pack-title">' + R.icon('box') + ' بسته‌بندیِ مرسوله</div>' +
+          '<label class="pack-opt' + (selPack !== 'box' ? ' sel' : '') + '">' +
+            '<input type="radio" name="packPick" value="packet"' + (selPack !== 'box' ? ' checked' : '') + '>' +
+            '<span class="pack-body"><b>پاکتِ پستیِ محرمانه</b><small>نرم و کاملاً پوشیده؛ مناسبِ لباس و لوازمِ آرایشی</small></span>' +
+            '<span class="pack-price">' + (packetCost > 0 ? R.faPrice(packetCost) + ' تومان' : 'رایگان') + '</span></label>' +
+          '<label class="pack-opt' + (selPack === 'box' ? ' sel' : '') + '">' +
+            '<input type="radio" name="packPick" value="box"' + (selPack === 'box' ? ' checked' : '') + '>' +
+            '<span class="pack-body"><b>کارتنِ سفت و محفوظ</b><small>محکم‌تر در راه؛ برایِ سفارشِ حجیم یا هدیه</small></span>' +
+            '<span class="pack-price">+ ' + R.faPrice(boxCost) + ' تومان</span></label>' +
+        '</div>'
       : '';
 
     box.innerHTML =
@@ -61,9 +80,14 @@
         '<div class="cart-lines">' + (rows || '<p class="hint">محصولی در سبد نیست.</p>') + '</div>' +
         '<div class="sum-row"><span>جمعِ کالاها</span><b>' + R.faPrice(itemsTotal) + ' تومان</b></div>' +
         '<div class="sum-row" id="shipRow"><span>هزینهٔ ارسال (علی‌الحساب)</span><b id="shipVal">' + shipTxt + '</b></div>' +
-        /* v43 — جمعِ کل بعد از همهٔ ردیف‌ها: کالاها + هزینهٔ ارسال */
+        /* v58 — ردیفِ بسته‌بندی: جدا از پست، همان‌طور که در فاکتور هم جدا می‌آید */
+        ((packetCost > 0 || boxCost > 0)
+          ? '<div class="sum-row" id="packRow"><span>بسته‌بندیِ ' + (selPack === 'box' ? 'کارتن' : 'پاکت') + '</span><b id="packVal">' + (pack ? R.faPrice(pack) + ' تومان' : 'رایگان') + '</b></div>'
+          : '') +
+        /* v43 — جمعِ کل بعد از همهٔ ردیف‌ها: کالاها + هزینهٔ ارسال + بسته‌بندی */
         '<div class="sum-row sum-total"><span>مبلغِ قابلِ پرداخت</span><b id="grandVal">' +
-          R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان</b></div>' +
+          R.faPrice(itemsTotal + (selProv ? ship + pack : 0)) + ' تومان</b></div>' +
+        packPick +
         /* v55 — شفافیتِ هزینهٔ ارسالِ علی‌الحساب (الزامِ اعلامِ هزینه پیش از معامله) */
         '<p class="hint" id="shipNote">' + R.icon('info') + ' هزینهٔ ارسال بر پایهٔ تعرفهٔ رسمیِ پست (۱۴۰۵) به‌صورتِ علی‌الحساب محاسبه می‌شود؛ اگر هزینهٔ نهاییِ پست کمتر از این رقم باشد، مابه‌التفاوت به تو عودت داده می‌شود.' + freeHint + '</p>' +
         '<p class="hint">' + R.icon('info') + ' رقمِ نهاییِ پرداخت، پس از ثبتِ سفارش و برایِ سفارشِ تو یکتا می‌شود (طرحِ شناساییِ خودکارِ واریزی).</p>' +
@@ -88,6 +112,7 @@
 
     bindCartActions();
     bindGeo();
+    bindPackPick();   /* v58 */
     document.getElementById('submitOrder').addEventListener('click', submit);
   }
 
@@ -118,6 +143,35 @@
     if (r.default !== undefined && r.default !== null && r.default !== '') return Number(r.default) || 0;
     return flat;
   }
+  /* ---------- v58 — بسته‌بندیِ انتخابیِ مشتری (پاکت/کارتن) ----------
+     پاکت پیش‌فرض است؛ کارتن فقط وقتی در پنلِ مدیر هزینه‌اش ثبت شده باشد
+     (boxCostToman > 0) به مشتری پیشنهاد می‌شود. هزینهٔ بسته‌بندی جدا از
+     تعرفهٔ پست است و در فاکتور هم ردیفِ جدا دارد. ارسالِ رایگان یعنی
+     بسته‌بندی هم پایِ فروشگاه. */
+  var selPack = 'packet';
+  function isFreeShip(itemsTotal) {
+    var r = shipCfg();
+    return !!(r && r.freeAbove && itemsTotal >= Number(r.freeAbove));
+  }
+  function packCost() {
+    var px = site.postex || {};
+    var v = Number(selPack === 'box' ? px.boxCostToman : px.packagingCostToman);
+    return (isFinite(v) && v > 0) ? Math.round(v) : 0;
+  }
+  function packCharge(itemsTotal) { return isFreeShip(itemsTotal) ? 0 : packCost(); }
+  function bindPackPick() {
+    var box = document.getElementById('packPick');
+    if (!box) return;
+    box.querySelectorAll('input[name="packPick"]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        selPack = r.value;
+        box.querySelectorAll('.pack-opt').forEach(function (o) {
+          o.classList.toggle('sel', o.querySelector('input').checked);
+        });
+        updateShip();
+      });
+    });
+  }
   function updateShip() {
     var el = document.getElementById('shipVal');
     if (!el) return;
@@ -126,7 +180,15 @@
       return s + (p ? Number(p.price) * Number(it.qty) : 0);
     }, 0);
     var ship = shipFor(selProv, selCity, itemsTotal);
+    var pack = packCharge(itemsTotal);
     el.textContent = ship ? R.faPrice(ship) + ' تومان' : 'رایگان';
+    var pv = document.getElementById('packVal');
+    if (pv) pv.textContent = pack ? R.faPrice(pack) + ' تومان' : 'رایگان';
+    var pk = document.getElementById('packRow');
+    if (pk) {
+      var lbl = pk.querySelector('span');
+      if (lbl) lbl.textContent = 'بسته‌بندیِ ' + (selPack === 'box' ? 'کارتن' : 'پاکت');
+    }
     /* v43 — با انتخابِ استان/شهر: ردیفِ ارسال برجسته و جمعِ کل به‌روز می‌شود */
     var row = document.getElementById('shipRow');
     if (row) {
@@ -137,7 +199,7 @@
       }
     }
     var grand = document.getElementById('grandVal');
-    if (grand) grand.textContent = R.faPrice(itemsTotal + (selProv ? ship : 0)) + ' تومان';
+    if (grand) grand.textContent = R.faPrice(itemsTotal + (selProv ? ship + pack : 0)) + ' تومان';
     liveQuote(itemsTotal, ship);
   }
 
@@ -162,20 +224,23 @@
   function liveQuote(itemsTotal, panelShip) {
     if (!site.postex || !site.postex.enabled || !window.NinaAPI) return;
     if (!selProv || !selCity) return;
-    var r = shipCfg();
-    if (r && r.freeAbove && itemsTotal >= Number(r.freeAbove)) return;   /* رایگان */
-    var key = selProv + '|' + selCity + '|' + itemsTotal;
+    if (isFreeShip(itemsTotal)) return;   /* رایگان */
+    var key = selProv + '|' + selCity + '|' + itemsTotal + '|' + selPack;
     if (key === liveKey) return;
     liveKey = key;
     clearTimeout(liveTimer);
     liveTimer = setTimeout(function () {
-      window.NinaAPI.shippingQuote(selProv, selCity, itemsTotal, cartWeight()).then(function (res) {
+      window.NinaAPI.shippingQuote(selProv, selCity, itemsTotal, cartWeight(), selPack).then(function (res) {
         if (key !== liveKey) return;   /* کاربر در این میان چیزِ دیگری انتخاب کرد */
         if (res && res.live && Number(res.live.cost) > 0) {
+          /* v58 — live.cost فقط پست است؛ live.total با بسته‌بندی */
+          var total = Number(res.live.total) || Number(res.live.cost);
           var el = document.getElementById('shipVal');
           if (el) el.textContent = R.faPrice(Number(res.live.cost)) + ' تومان';
+          var pv = document.getElementById('packVal');
+          if (pv && res.live.packaging !== undefined) pv.textContent = Number(res.live.packaging) ? R.faPrice(Number(res.live.packaging)) + ' تومان' : 'رایگان';
           var grand = document.getElementById('grandVal');
-          if (grand) grand.textContent = R.faPrice(itemsTotal + Number(res.live.cost)) + ' تومان';
+          if (grand) grand.textContent = R.faPrice(itemsTotal + total) + ' تومان';
         }
       }).catch(function () { /* نرخ‌نامهٔ پنل می‌ماند */ });
     }, 500);
@@ -298,7 +363,7 @@
 
     var pay = (site.payments && site.payments.cardToCard) || {};
     var hours = Number(pay.expireHours) || 6;
-    var buyer = { name: name, phone: phone, province: prov, city: city, address: address, note: note };
+    var buyer = { name: name, phone: phone, province: prov, city: city, address: address, note: note, packaging: selPack };   /* v58 */
     var sEmail = coSessionEmail();
     if (sEmail) buyer.email = sEmail;
     var btn = document.getElementById('submitOrder');
@@ -319,7 +384,8 @@
     function localOrder() {
       var code = Pay.newCode();
       var itemsTotal = lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0);
-      var pr = Pay.pricing(itemsTotal, shipFor(prov, city, itemsTotal), code);
+      var pr = Pay.pricing(itemsTotal, shipFor(prov, city, itemsTotal), code, packCharge(itemsTotal));
+      pr.packagingType = selPack;   /* v58 */
       finish({
         v: 1, code: code, created: Date.now(),
         expiresAt: Date.now() + hours * 3600 * 1000,

@@ -170,7 +170,8 @@ function shippingCost(cfg, province, city, itemsTotal) {
    پیکربندی در site.postex = { enabled, service ('pishtaz'|'base'),
    weightGrams, bufferPct, originProvince, surchargeWide, surchargeMetro,
    vatPct (پیش‌فرضِ ۱۰٪؛ با ۰ خاموش می‌شود), packagingGrams (وزنِ بسته‌بندی),
-   packagingCostToman (هزینهٔ ثابتِ پاکت/کارتن به تومان؛ پیش‌فرضِ صفر).
+   packagingCostToman (هزینهٔ پاکت به تومان) و boxCostToman (هزینهٔ کارتن؛
+   اگر بیشتر از صفر باشد مشتری در ثبتِ سفارش بینِ پاکت و کارتن انتخاب می‌کند).
    اگر استانی نرخ نداشت یا وزن از سقفِ جدول بیرون بود، همان نرخ‌نامهٔ
    پنل به کار می‌رود — هیچ سفارشی سرِ راه گِرد نمی‌شود. */
 const PX_TARIFF_1405 = {
@@ -287,15 +288,8 @@ async function tariffQuote(env, cfg, province, city, itemsTotal, weightGrams) {
   let vat = Number(pc.vatPct);
   if (!isFinite(vat) || vat < 0) vat = 10;
   if (vat > 0) { mult *= 1 + vat / 100; sur.push('مالیاتِ ارزش افزوده +' + pxFaNum(vat) + '٪'); }
-  /* v57 — هزینهٔ ثابتِ بسته‌بندی (پاکت/کارتنِ خودِ فروشگاه)؛ مبلغِ پنل به تومان.
-     نرخ‌نامهٔ پست خدمتِ بسته‌بندی را جدا می‌فروشد و صراحتاً می‌گوید «بدونِ
-     احتسابِ قیمتِ لفاف»؛ پس این هزینه به ضریب‌هایِ پست (مالیات و حاشیهٔ
-     احتیاط) ضرب نمی‌شود و به‌صورتِ مبلغِ ثابت اضافه می‌شود. */
-  const packCost = Number(pc.packagingCostToman);
-  const packRial = (isFinite(packCost) && packCost > 0) ? Math.round(packCost * 10) : 0;
-  if (packRial > 0) sur.push('هزینهٔ بسته‌بندی +' + pxFaNum(packCost) + ' تومان');
   const zoneName = { in: 'درون‌استانی', adj: 'برون‌استانیِ همجوار', out: 'برون‌استانیِ غیرهمجوار' }[zone];
-  const out = { cost: Math.round((costRial * mult + packRial) / 10), service: t.label, zone: zoneName };
+  const out = { cost: Math.round(costRial * mult / 10), service: t.label, zone: zoneName };
   out.note = 'تعرفهٔ رسمیِ پست ۱۴۰۵: ' + t.label + '، ' + zoneName + '، ' + tierNote + (sur.length ? '؛ ' + sur.join('، ') : '');
   return out;
 }
@@ -316,16 +310,29 @@ async function cartWeightGrams(env, items) {
   }
   return any ? w : null;
 }
-async function shippingFinal(env, cfg, province, city, itemsTotal, items) {
+/* v58 — هزینهٔ بسته‌بندیِ انتخابیِ مشتری (تومان). پاکت پیش‌فرض است؛ اگر
+   کارفرما هزینهٔ کارتن را در پنل بیشتر از صفر بگذارد، مشتری در ثبتِ سفارش
+   می‌تواند کارتن انتخاب کند. نرخ‌نامهٔ پست خدمتِ بسته‌بندی را «بدونِ
+   احتسابِ قیمتِ لفاف» می‌فروشد، پس این هزینه جدا از تعرفه است و در
+   ضریب‌هایِ پست (حاشیهٔ احتیاط و مالیات) ضرب نمی‌شود. */
+function pxPackCost(pc, type) {
+  if (!pc) return 0;
+  const v = Number(type === 'box' ? pc.boxCostToman : pc.packagingCostToman);
+  return (isFinite(v) && v > 0) ? Math.round(v) : 0;
+}
+async function shippingFinal(env, cfg, province, city, itemsTotal, items, packaging) {
+  const packType = packaging === 'box' ? 'box' : 'packet';
   const base = shippingCost(cfg, province, city, itemsTotal);
   const r = cfg && cfg.shippingRates;
-  if (r && r.enabled && r.freeAbove && Number(itemsTotal) >= Number(r.freeAbove)) return base;
+  if (r && r.enabled && r.freeAbove && Number(itemsTotal) >= Number(r.freeAbove))
+    return { shipping: base, packaging: 0, packagingType: packType, shipNote: '' };
+  let ship = base, note = '';
   try {
     const w = items ? await cartWeightGrams(env, items) : null;
     const live = await tariffQuote(env, cfg, province, city, itemsTotal, w);
-    if (live && live.cost > 0) return live.cost;
+    if (live && live.cost > 0) { ship = live.cost; note = live.note || ''; }
   } catch (e) { /* تعرفه در دسترس نیست: نرخ‌نامهٔ پنل */ }
-  return base;
+  return { shipping: ship, packaging: pxPackCost(cfg && cfg.postex, packType), packagingType: packType, shipNote: note };
 }
 
 /* ---------- حسابِ کاربریِ مشتری: رمز و نشست ----------
@@ -417,9 +424,14 @@ async function priceItems(env, rawItems, buyer) {
   const b = buyer || {};
   /* v44 — هزینهٔ پست: اگر تعرفه روشن باشد نرخِ زنده، وگرنه نرخ‌نامهٔ پنل
      (shippingFinal سقفِ رایگان و fallback را خودش مدیریت می‌کند)
-     v56 — اقلام هم می‌رود تا وزنِ واقعیِ سبد در تعرفه لحاظ شود */
-  const shipping = await shippingFinal(env, cfg, b.province, b.city, itemsTotal, out);
-  return { items: out, itemsTotal: itemsTotal, shipping: shipping };
+     v56 — اقلام هم می‌رود تا وزنِ واقعیِ سبد در تعرفه لحاظ شود
+     v58 — بسته‌بندیِ انتخابیِ مشتری (پاکت/کارتن) جدا از تعرفه برمی‌گردد */
+  const ship = await shippingFinal(env, cfg, b.province, b.city, itemsTotal, out, b.packaging);
+  return {
+    items: out, itemsTotal: itemsTotal,
+    shipping: ship.shipping, packaging: ship.packaging,
+    packagingType: ship.packagingType, shipNote: ship.shipNote
+  };
 }
 
 /* ---------- وب‌پوش برای مدیران (v41) ----------
@@ -590,11 +602,16 @@ export default {
         if (priced.error) return json({ error: priced.error }, 400, origin);
 
         const code = newCode();
+        const off = uniqueOffset(code);
+        /* v58 — فاکتورِ شفاف: هزینهٔ بسته‌بندی جدا از تعرفهٔ پست می‌آید تا
+           مشتری در صفحهٔ پرداخت ببیند بابتِ چه چیزی پرداخت می‌کند */
         const pricing = {
           itemsTotal: priced.itemsTotal,
           shipping: priced.shipping,
-          offset: uniqueOffset(code),
-          payAmount: priced.itemsTotal + priced.shipping + uniqueOffset(code)
+          packaging: priced.packaging || 0,
+          packagingType: priced.packagingType || 'packet',
+          offset: off,
+          payAmount: priced.itemsTotal + priced.shipping + (priced.packaging || 0) + off
         };
         const now = Date.now();
         await env.DB.prepare(
@@ -636,11 +653,14 @@ export default {
         if (priced.error) return json({ error: priced.error }, 400, origin);
 
         const code = String(body.code);
+        const off = uniqueOffset(code);
         const pricing = {
           itemsTotal: priced.itemsTotal,
           shipping: priced.shipping,
-          offset: uniqueOffset(code),
-          payAmount: priced.itemsTotal + priced.shipping + uniqueOffset(code)
+          packaging: priced.packaging || 0,
+          packagingType: priced.packagingType || 'packet',
+          offset: off,
+          payAmount: priced.itemsTotal + priced.shipping + (priced.packaging || 0) + off
         };
         const now = Date.now();
         const createdAt = Number(body.created) || now;
@@ -819,6 +839,7 @@ export default {
         const city = url.searchParams.get('city') || '';
         const total = Number(url.searchParams.get('total')) || 0;
         const weight = Number(url.searchParams.get('weight')) || 0;
+        const packaging = url.searchParams.get('packaging') === 'box' ? 'box' : 'packet';   /* v58 */
         const panel = shippingCost(cfg, province, city, total);
         const r = cfg && cfg.shippingRates;
         const free = !!(r && r.enabled && r.freeAbove && total >= Number(r.freeAbove));
@@ -835,7 +856,11 @@ export default {
             }
           }
         }
-        const outQ = { ok: true, free: free, panel: panel, live: free ? null : live };
+        /* v58 — بسته‌بندی جدا از تعرفه: live.cost فقط پست است، live.total با
+           بسته‌بندی. ارسالِ رایگان یعنی بسته‌بندی هم پایِ فروشگاه. */
+        const pack = free ? 0 : pxPackCost(cfg && cfg.postex, packaging);
+        if (live) { live.packaging = pack; live.total = live.cost + pack; }
+        const outQ = { ok: true, free: free, panel: panel, packaging: pack, live: free ? null : live };
         if (live && live.note) outQ.note = live.note;
         if (liveReason) outQ.liveReason = liveReason;
         return json(outQ, 200, origin);

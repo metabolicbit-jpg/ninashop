@@ -47,13 +47,16 @@
      واریزی را بی‌درنگ به سفارشِ درست می‌شناسد. */
   function uniqueOffset(code) { return 1 + (hash(code) % 97); }
 
-  function pricing(itemsTotal, shippingFee, code) {
+  /* v58 — packaging: هزینهٔ بسته‌بندی (تومان) که در فاکتور جدا نشان داده می‌شود */
+  function pricing(itemsTotal, shippingFee, code, packaging) {
     var off = uniqueOffset(code);
+    var pack = Number(packaging) || 0;
     return {
       itemsTotal: Number(itemsTotal) || 0,
       shipping: Number(shippingFee) || 0,
+      packaging: pack,
       offset: off,
-      payAmount: (Number(itemsTotal) || 0) + (Number(shippingFee) || 0) + off
+      payAmount: (Number(itemsTotal) || 0) + (Number(shippingFee) || 0) + pack + off
     };
   }
 

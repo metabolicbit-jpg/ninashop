@@ -92,6 +92,7 @@
     "weightGrams": 500,
     "packagingGrams": 50,
     "packagingCostToman": 10000,
+    "boxCostToman": 0,
     "bufferPct": 5,
     "vatPct": 10,
     "surchargeWide": true,

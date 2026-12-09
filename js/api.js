@@ -179,10 +179,11 @@
 
     /* ---------- نرخِ زندهٔ پست (v44؛ v55 تعرفهٔ رسمی؛ v56 وزنِ سبد) ---------- */
     /* هزینهٔ پست برایِ استان/شهر و جمعِ کالاها؛ جواب: {free, panel, live} */
-    shippingQuote: function (province, city, total, weight) {
+    shippingQuote: function (province, city, total, weight, packaging) {
       return request('GET', '/api/shipping/quote?province=' + encodeURIComponent(province || '') +
         '&city=' + encodeURIComponent(city || '') + '&total=' + encodeURIComponent(total || 0) +
-        (weight > 0 ? '&weight=' + encodeURIComponent(Math.round(weight)) : ''));
+        (weight > 0 ? '&weight=' + encodeURIComponent(Math.round(weight)) : '') +
+        (packaging ? '&packaging=' + encodeURIComponent(packaging) : ''));   /* v58 */
     },
     adminPostexStatus: function (token) {
       return request('GET', '/api/admin/postex/status', null, token);
