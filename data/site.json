@@ -91,7 +91,7 @@
     "originProvince": "اصفهان",
     "weightGrams": 500,
     "packagingGrams": 50,
-    "packagingCostToman": 0,
+    "packagingCostToman": 10000,
     "bufferPct": 5,
     "vatPct": 10,
     "surchargeWide": true,
