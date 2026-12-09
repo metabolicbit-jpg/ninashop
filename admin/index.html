@@ -655,6 +655,34 @@
   <script src="../js/payments.js" defer></script>
   <script src="../js/api.js" defer></script>
   <script src="admin.js" defer></script>
+  <script>
+    /* v51 — دست‌دادنِ نسخه: این صفحه همیشه تازه از شبکه می‌آید ولی admin.js
+       ممکن است کهنه از کشِ سرویس‌ورکر بیاید (کدِ پنل «اول حافظه» سرو
+       می‌شود). اگر نشانِ نسخهٔ admin.js با نسخهٔ این صفحه نخواند، بنرِ
+       «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
+       مدیر فکر می‌کند سایت خراب است */
+    (function () {
+      var EXPECTED = 'v51';
+      function check() {
+        if (window.__panelVersion === EXPECTED) return;
+        if (document.getElementById('stalePanelBanner')) return;
+        var b = document.createElement('div');
+        b.id = 'stalePanelBanner';
+        b.style.cssText = 'position:fixed;top:0;right:0;left:0;z-index:9999;background:#c62828;color:#fff;' +
+          'font:700 14px/1.6 Vazirmatn,Tahoma,sans-serif;padding:10px 14px;text-align:center';
+        b.innerHTML = 'پنلِ کهنه در حافظهٔ گوشی مانده و دکمه‌هایِ تازه کار نمی‌کنند. ' +
+          '<button id="stalePanelReload" style="background:#fff;color:#c62828;border:0;border-radius:8px;' +
+          'padding:4px 14px;font:inherit;margin-right:8px;cursor:pointer">رفرشِ پنل</button>';
+        document.body.appendChild(b);
+        document.getElementById('stalePanelReload').addEventListener('click', function () {
+          b.textContent = 'در حالِ به‌روزرسانی… یک لحظه صبر کن.';
+          setTimeout(function () { location.reload(); }, 1500);
+        });
+      }
+      if (document.readyState === 'complete') setTimeout(check, 800);
+      else window.addEventListener('load', function () { setTimeout(check, 800); });
+    })();
+  </script>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
