@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v56';
+  window.__panelVersion = 'v57';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1044,6 +1044,7 @@
     set('px-origin-prov', p.originProvince || 'اصفهان');
     set('px-weight', p.weightGrams || 500);
     set('px-packaging', (p.packagingGrams != null ? p.packagingGrams : 50));
+    set('px-packcost', (p.packagingCostToman != null ? p.packagingCostToman : 0));   /* v57 */
     set('px-buffer', (p.bufferPct != null ? p.bufferPct : 5));
     var w = document.getElementById('px-wide'); if (w) w.checked = p.surchargeWide !== false;
     var m = document.getElementById('px-metro'); if (m) m.checked = p.surchargeMetro !== false;
@@ -1058,6 +1059,7 @@
       originProvince: get('px-origin-prov') || 'اصفهان',
       weightGrams: Math.max(100, Number(R.normDigits(get('px-weight'))) || 500),
       packagingGrams: (function () { var x = Number(R.normDigits(get('px-packaging'))); return (isFinite(x) && x >= 0) ? x : 50; })(),
+      packagingCostToman: (function () { var x = Number(R.normDigits(get('px-packcost'))); return (isFinite(x) && x >= 0) ? x : 0; })(),   /* v57 */
       bufferPct: (function () { var x = Number(R.normDigits(get('px-buffer'))); return (isFinite(x) && x >= 0 && x <= 50) ? x : 5; })(),
       vatPct: (v && v.checked) ? 10 : 0,
       surchargeWide: !!(w && w.checked),

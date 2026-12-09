@@ -169,7 +169,8 @@ function shippingCost(cfg, province, city, itemsTotal) {
    مستقل راستی‌آزمایی شد (پاکت تا نیم‌کیلو: ۷۰۰/۸۰۰/۹۰۰ هزار ریال).
    پیکربندی در site.postex = { enabled, service ('pishtaz'|'base'),
    weightGrams, bufferPct, originProvince, surchargeWide, surchargeMetro,
-   vatPct (پیش‌فرضِ ۱۰٪؛ با ۰ خاموش می‌شود), packagingGrams (وزنِ بسته‌بندی).
+   vatPct (پیش‌فرضِ ۱۰٪؛ با ۰ خاموش می‌شود), packagingGrams (وزنِ بسته‌بندی),
+   packagingCostToman (هزینهٔ ثابتِ پاکت/کارتن به تومان؛ پیش‌فرضِ صفر).
    اگر استانی نرخ نداشت یا وزن از سقفِ جدول بیرون بود، همان نرخ‌نامهٔ
    پنل به کار می‌رود — هیچ سفارشی سرِ راه گِرد نمی‌شود. */
 const PX_TARIFF_1405 = {
@@ -286,8 +287,15 @@ async function tariffQuote(env, cfg, province, city, itemsTotal, weightGrams) {
   let vat = Number(pc.vatPct);
   if (!isFinite(vat) || vat < 0) vat = 10;
   if (vat > 0) { mult *= 1 + vat / 100; sur.push('مالیاتِ ارزش افزوده +' + pxFaNum(vat) + '٪'); }
+  /* v57 — هزینهٔ ثابتِ بسته‌بندی (پاکت/کارتنِ خودِ فروشگاه)؛ مبلغِ پنل به تومان.
+     نرخ‌نامهٔ پست خدمتِ بسته‌بندی را جدا می‌فروشد و صراحتاً می‌گوید «بدونِ
+     احتسابِ قیمتِ لفاف»؛ پس این هزینه به ضریب‌هایِ پست (مالیات و حاشیهٔ
+     احتیاط) ضرب نمی‌شود و به‌صورتِ مبلغِ ثابت اضافه می‌شود. */
+  const packCost = Number(pc.packagingCostToman);
+  const packRial = (isFinite(packCost) && packCost > 0) ? Math.round(packCost * 10) : 0;
+  if (packRial > 0) sur.push('هزینهٔ بسته‌بندی +' + pxFaNum(packCost) + ' تومان');
   const zoneName = { in: 'درون‌استانی', adj: 'برون‌استانیِ همجوار', out: 'برون‌استانیِ غیرهمجوار' }[zone];
-  const out = { cost: Math.round(costRial * mult / 10), service: t.label, zone: zoneName };
+  const out = { cost: Math.round((costRial * mult + packRial) / 10), service: t.label, zone: zoneName };
   out.note = 'تعرفهٔ رسمیِ پست ۱۴۰۵: ' + t.label + '، ' + zoneName + '، ' + tierNote + (sur.length ? '؛ ' + sur.join('، ') : '');
   return out;
 }

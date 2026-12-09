@@ -356,10 +356,16 @@
             </div>
           </div>
           <div class="field-row">
+            <div class="field"><label>هزینهٔ بسته‌بندی (تومان — پاکت یا کارتنِ هر سفارش)</label>
+              <input id="px-packcost" type="number" inputmode="numeric" min="0" step="500" placeholder="0">
+              <p class="hint" style="margin:6px 0 0">قیمتِ پاکت/کارتنِ خودت را بنویس (نه خدمتِ بسته‌بندیِ پست؛ نرخ‌نامهٔ پست می‌گوید خدمتش «بدونِ احتسابِ قیمتِ لفاف» است). این مبلغ ثابت رویِ نرخِ ارسالِ مشتری اضافه می‌شود. صفر = بدونِ هزینه.</p>
+            </div>
             <div class="field"><label>حاشیهٔ احتیاط (درصد، رویِ نرخِ رسمی اضافه می‌شود)</label>
               <input id="px-buffer" type="number" inputmode="numeric" min="0" max="50" step="1" placeholder="5">
               <p class="hint" style="margin:6px 0 0">هزینهٔ ارسال برایِ مشتری «علی‌الحساب» است؛ اگر هزینهٔ نهاییِ پست کمتر از این عدد شد، مابه‌التفاوت به مشتری عودت داده می‌شود. پیش‌فرضِ ۵٪ هزینه‌هایِ بسته‌بندی و رفت‌وآمدِ دفترِ پست را پوشش می‌دهد.</p>
             </div>
+          </div>
+          <div class="field-row">
             <div class="field"><label>اضافه‌نرخ‌هایِ رسمیِ بخشنامه</label>
               <label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="px-wide"> استان‌هایِ پهناور +۵٪ (یزد، کرمان، فارس، سمنان، اصفهان و…)</label>
               <label style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="px-metro"> توزیعِ کلانشهرِ تهران و البرز +۲۰٪</label>
@@ -671,7 +677,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v56';
+      var EXPECTED = 'v57';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

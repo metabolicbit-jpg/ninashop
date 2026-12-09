@@ -530,6 +530,29 @@ check('quote با مالیاتِ ۱۰٪ → قم = ۹۲۴۰۰ تومان', jq9.l
   typeof jq9.note === 'string' && jq9.note.includes('مالیاتِ ارزش افزوده +۱۰٪'), JSON.stringify(jq9));
 siteTariff.postex.vatPct = 0;
 
+/* v57 — هزینهٔ ثابتِ بسته‌بندی: قمِ ۸۴۰۰۰ + ۱۰۰۰۰ تومانِ پاکت = ۹۴۰۰۰؛ مبلغِ ثابت است و در ضریب‌هایِ پست (مالیات/حاشیهٔ احتیاط) ضرب نمی‌شود */
+__resetCaches();
+siteTariff.postex.packagingCostToman = 10000;
+globalThis.fetch = mockWithSite(siteTariff);
+const q9b = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('قم') + '&city=' + encodeURIComponent('قم') + '&total=300000'), envPx, {});
+const jq9b = await q9b.json();
+check('quote با هزینهٔ بسته‌بندیِ ۱۰ هزار تومان → قم = ۹۴۰۰۰ تومان',
+  jq9b.live && jq9b.live.cost === 94000 &&
+  typeof jq9b.note === 'string' && jq9b.note.includes('هزینهٔ بسته‌بندی +۱۰۰۰۰ تومان'), JSON.stringify(jq9b));
+siteTariff.postex.packagingCostToman = 0;
+
+/* v57 — بسته‌بندی با مالیاتِ هم‌زمان: قم ۸۰۰۰۰۰ × ۱٫۰۵ × ۱٫۱ = ۹۲۴۰۰۰ ریال + ۱۰۰۰۰۰ ریالِ پاکت = ۱۰۲۴۰۰ تومان */
+__resetCaches();
+siteTariff.postex.vatPct = 10;
+siteTariff.postex.packagingCostToman = 10000;
+globalThis.fetch = mockWithSite(siteTariff);
+const q9c = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('قم') + '&city=' + encodeURIComponent('قم') + '&total=300000'), envPx, {});
+const jq9c = await q9c.json();
+check('بسته‌بندی + مالیاتِ هم‌زمان → قم = ۱۰۲۴۰۰ تومان (پاکت بیرونِ ضریبِ مالیات)',
+  jq9c.live && jq9c.live.cost === 102400, JSON.stringify(q9c && jq9c));
+siteTariff.postex.vatPct = 0;
+siteTariff.postex.packagingCostToman = 0;
+
 /* v56 — وزنِ واقعی در سفارش: محصولِ ۷۵۰ گرمی + بسته‌بندیِ ۵۰ = ۸۰۰ گرم؛ نجف‌آباد (درون‌استانیِ تا ۱ کیلو) ۸۰۰۰۰۰ × ۱٫۱۰۲۵ ÷ ۱۰ = ۸۸۲۰۰ */
 __resetCaches();
 const productsW = products.map(function (p, i) {
