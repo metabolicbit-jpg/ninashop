@@ -313,9 +313,35 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
   if (!pc || !pc.enabled || !env.POSTEX_TOKEN) throw pxErr('postex_off', 'نرخِ زندهٔ پست خاموش است');
   const map = await pxCityMap(env);
   if (!map || !Object.keys(map).length) throw pxErr('cities_empty', 'فهرستِ شهرهایِ پستکس خالی آمد');
-  const from = map[normFa(pc.fromCity || '')];
-  if (!from) throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(pc.fromCity, map) + '؛ نامِ شهرِ انبار را دقیقاً مثلِ یکی از همین نام‌ها در پنل بنویس');
-  const to = map[normFa(city)];
+  /* v52 — پستکس فقط شهرهایِ منتخب (عملاً مرکزِ استان‌ها) را می‌شناسد؛
+     شهرِ انبار (مثلِ کاشان) در فهرستش نیست. راهِ درست: نرخِ مبدأ از
+     «شهرِ مبدأِ جایگزین» پنل (معمولاً مرکزِ همان استان) گرفته می‌شود و
+     مقصدِ غایب از مرکزِ استانِ خودِ سفارش — با note شفاف که مدیر و
+     جوابِ quote بگویند نرخِ کدام شهر حساب شده است */
+  let from = map[normFa(pc.fromCity || '')];
+  let fromNote = '';
+  if (!from && pc.fromCityFallback) {
+    const fb = map[normFa(pc.fromCityFallback)];
+    if (fb) {
+      from = fb;
+      fromNote = 'انبار در «' + (pc.fromCity || '') + '» است ولی پستکس این شهر را ندارد؛ نرخِ مبدأ بر اساسِ «' + pc.fromCityFallback + '» حساب شد';
+    }
+  }
+  if (!from) {
+    throw pxErr('from_city_not_found', 'شهرِ مبدأِ «' + (pc.fromCity || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(pc.fromCity, map) +
+      (pc.fromCityFallback ? '؛ شهرِ جایگزینِ «' + pc.fromCityFallback + '» هم در فهرست نیست' : '؛ در «شهرِ مبدأِ جایگزین» مرکزِ استانِ انبار (مثلاً اصفهان برایِ کاشان) را بنویس') +
+      '؛ نام‌ها را دقیقاً مثلِ فهرستِ پستکس در پنل بنویس');
+  }
+  let to = map[normFa(city)];
+  let toNote = '';
+  if (!to && province) {
+    const pn = normFa(province);
+    const capKey = Object.keys(map).find(function (k) { return map[k].province === pn; });
+    if (capKey) {
+      to = map[capKey];
+      toNote = '«' + (city || '') + '» در فهرستِ پستکس نیست؛ نرخِ مقصد بر اساسِ «' + capKey + '» (همان استان) حساب شد';
+    }
+  }
   if (!to) throw pxErr('to_city_not_found', 'شهرِ مقصدِ «' + (city || '') + '» در فهرستِ شهرهایِ پستکس پیدا نشد' + pxClosest(city, map));
   let dims = { length: Number(pc.lenCm) || 20, width: Number(pc.widCm) || 15, height: Number(pc.heiCm) || 5, weight: Number(pc.weightGrams) || 500 };
   try {
@@ -355,11 +381,14 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
     if (!best || p < best._p) best = Object.assign({ _p: p }, q);
   }
   if (!best) throw pxErr('no_price', 'پستکس جواب داد ولی هیچ قیمتی در آن خوانده نشد');
-  return {
+  const out = {
     cost: Math.round(best._p / 10),   /* ریال → تومان */
     courier: best.courier_code || (best.courier && best.courier.courier_code) || '',
     service: best.service_type || (best.courier && best.courier.service_type) || ''
   };
+  const note = [fromNote, toNote].filter(Boolean).join('؛ ');
+  if (note) out.note = note;
+  return out;
 }
 /* هزینهٔ نهاییِ پستِ یک سفارش: سقفِ رایگان بالاتر از همه می‌ماند؛
    بعدش اگر پستکس روشن بود نرخِ زنده، و در شکستِ هر مرحله نرخ‌نامهٔ پنل. */
@@ -883,6 +912,9 @@ export default {
           }
         }
         const outQ = { ok: true, free: free, panel: panel, live: free ? null : live };
+        /* v52 — اگر نرخِ زنده با جایگزین (مرکزِ استان) حساب شده باشد،
+           دلیلش شفاف بالا می‌آید تا مدیر و مشتری بدانند نرخِ کدام شهر است */
+        if (live && live.note) outQ.note = live.note;
         if (liveReason) outQ.liveReason = liveReason;
         return json(outQ, 200, origin);
       }
@@ -1002,7 +1034,7 @@ export default {
                 const dest = normFa(cfgT.postex.fromCity || '') === normFa('تهران') ? 'کرج' : 'تهران';
                 out.quoteTest = await Promise.race([
                   postexQuote(env, cfgT, '', dest, 500000).then(function (q) {
-                    return q && q.cost > 0 ? { ok: true, cost: q.cost, dest: dest }
+                    return q && q.cost > 0 ? { ok: true, cost: q.cost, dest: dest, note: q.note || '' }
                       : { ok: false, error: 'نرخ نیامد' };
                   }, function (e) {
                     return { ok: false, error: (e && e.message) || 'خطا' };

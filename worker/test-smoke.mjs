@@ -553,6 +553,41 @@ check('شهرِ مبدأِ نادقیق («شیر») → liveReason «شیراز
   typeof jqNear.liveReason === 'string' && jqNear.liveReason.includes('شیراز'), JSON.stringify(jqNear));
 sitePostex.postex.fromCity = 'تهران';
 
+/* v52 — پستکس شهرِ انبار را ندارد: مبدأ با «شهرِ مبدأِ جایگزین» و مقصدِ غایب
+   با «مرکزِ استانِ سفارش» حل می‌شود و noteِ شفاف در جواب می‌آید */
+__resetCaches();
+sitePostex.postex.fromCity = 'کاشان';
+sitePostex.postex.fromCityFallback = 'اصفهان';
+const qKashan = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('کاشان') + '&total=300000'), envPx, {});
+const jqKashan = await qKashan.json();
+check('v52 مبدأِ «کاشان» + جایگزینِ «اصفهان» و مقصدِ «کاشان» → نرخِ زنده با note',
+  qKashan.status === 200 && jqKashan.live && jqKashan.live.cost === 12000 &&
+  typeof jqKashan.note === 'string' && jqKashan.note.includes('کاشان') && jqKashan.note.includes('اصفهان'), JSON.stringify(jqKashan));
+/* بدنهٔ ارسالی باید کدِ مرکزِ استان (اصفهان = ۴) را برایِ هر دو سر بفرستد */
+const kBody = postexCalls.filter(c => c.u.includes('/shipping/quotes') && c.body).pop();
+check('v52 بدنهٔ درخواست → from_city_code و to_city_code هر دو ۴ (اصفهان)',
+  !!kBody && kBody.body.includes('"from_city_code":4') && kBody.body.includes('"to_city_code":4'), kBody && kBody.body);
+
+/* بدونِ شهرِ جایگزین → همان خطایِ گویایِ قبل (رفتارِ قدیمی حفظ شده) */
+__resetCaches();
+sitePostex.postex.fromCityFallback = '';
+const qNoFb = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('اصفهان') + '&city=' + encodeURIComponent('کاشان') + '&total=300000'), envPx, {});
+const jqNoFb = await qNoFb.json();
+check('v52 بدونِ شهرِ جایگزین → live:null و liveReason با نامِ «کاشان»',
+  qNoFb.status === 200 && jqNoFb.live === null &&
+  typeof jqNoFb.liveReason === 'string' && jqNoFb.liveReason.includes('کاشان'), JSON.stringify(jqNoFb));
+
+/* مقصدِ غایب با استانِ بی‌همتا → خطایِ گویا، نه نرخِ اشتباه (مبدأ سالم: تهران) */
+__resetCaches();
+sitePostex.postex.fromCity = 'تهران';
+const qNoProv = await worker.fetch(new Request('https://api.banooi.ir/api/shipping/quote?province=' + encodeURIComponent('یزد') + '&city=' + encodeURIComponent('میبد') + '&total=300000'), envPx, {});
+const jqNoProv = await qNoProv.json();
+check('v52 مقصدِ «میبد» با استانِ «یزد» (در فهرست نیست) → live:null و liveReason گویا',
+  qNoProv.status === 200 && jqNoProv.live === null &&
+  typeof jqNoProv.liveReason === 'string' && jqNoProv.liveReason.includes('میبد'), JSON.stringify(jqNoProv));
+
+sitePostex.postex.fromCityFallback = '';
+
 /* پنلِ مدیر: وضعیت و آزمایشِ اتصال */
 __resetCaches();
 globalThis.fetch = mockWithPostex('ok');

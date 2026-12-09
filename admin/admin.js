@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v51';
+  window.__panelVersion = 'v52';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1030,6 +1030,7 @@
     var p = (data.site && data.site.postex) || {};
     set('px-mode', p.enabled ? 'on' : 'off');
     set('px-from', p.fromCity || '');
+    set('px-fallback', p.fromCityFallback || '');
     set('px-collection', p.collectionType || 'postex_drop_off');
     set('px-weight', p.weightGrams || 500);
     set('px-len', p.lenCm || 20);
@@ -1042,6 +1043,7 @@
     var p = data.site.postex;
     p.enabled = get('px-mode') === 'on';
     p.fromCity = get('px-from').trim();
+    p.fromCityFallback = get('px-fallback').trim();
     p.collectionType = get('px-collection');
     p.weightGrams = Math.max(100, Number(R.normDigits(get('px-weight'))) || 500);
     p.lenCm = Math.max(1, Number(R.normDigits(get('px-len'))) || 20);
@@ -1068,7 +1070,7 @@
         return;
       }
       if (!r.matches || !r.matches.length) {
-        if (out) out.textContent = 'در ' + R.fa(r.total) + ' شهرِ پستکس چیزی شبیهِ «' + q + '» پیدا نشد. بخشِ کوچک‌تری از نام را امتحان کن (مثلاً فقط «کاش»).';
+        if (out) out.textContent = 'در ' + R.fa(r.total) + ' شهرِ پستکس چیزی شبیهِ «' + q + '» پیدا نشد. بخشِ کوچک‌تری از نام را امتحان کن (مثلاً فقط «کاش»). اگر شهرِ انبار اصلاً در پستکس نیست، «شهرِ مبدأِ جایگزین» را مرکزِ همان استان بگذار (مثلاً اصفهان برایِ کاشان).';
         return;
       }
       if (out) {
@@ -1116,6 +1118,8 @@
             if (r.quoteTest.ok) {
               t += ' — نرخِ آزمایشی به ' + (r.quoteTest.dest || 'تهران') + ': ' +
                 R.faG(Math.round(Number(r.quoteTest.cost) || 0)) + ' تومان ✓';
+              /* v52 — اگر نرخ با شهرِ جایگزین/مرکزِ استان حساب شده باشد، همین‌جا گفته می‌شود */
+              if (r.quoteTest.note) t += ' (' + r.quoteTest.note + ')';
             } else {
               t += ' — نرخِ آزمایشی نیامد: ' + (r.quoteTest.error || 'خطا');
             }

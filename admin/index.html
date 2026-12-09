@@ -328,6 +328,11 @@
             </div>
             <div class="field"><label>شهرِ مبدأ (انبارِ فروشگاه)</label><input id="px-from" placeholder="مثلاً: تهران"></div>
           </div>
+          <div class="field">
+            <label>شهرِ مبدأِ جایگزین در پستکس (اختیاری)</label>
+            <input id="px-fallback" placeholder="مثلاً: اصفهان">
+            <p class="hint" style="margin:6px 0 0">پستکس فقط شهرهایِ منتخب (مرکزِ استان‌ها) را می‌شناسد. اگر شهرِ انبار — مثلِ کاشان — در فهرستش نباشد، نرخِ مبدأ از این شهر گرفته می‌شود؛ معمولاً مرکزِ همان استان را بنویس. هزینهٔ پستِ شهرهایِ یک استان خیلی به هم نزدیک است.</p>
+          </div>
           <div class="field-row">
             <div class="field"><label>نحوهٔ تحویلِ بسته به پست</label>
               <select id="px-collection">
@@ -662,7 +667,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v51';
+      var EXPECTED = 'v52';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;
