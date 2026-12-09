@@ -1070,8 +1070,14 @@
           if (st) st.textContent = (r && r.error) || 'اتصال برقرار نشد.';
         }
       });
-    }).catch(function () {
-      if (st) st.textContent = 'اتصال به سرور برقرار نشد.';
+    }).catch(function (e) {
+      /* v46 — پیامِ واقعی را نشان بده، نه فقط «اتصال برقرار نشد»:
+         ۴۰۴ یعنی ورکرِ رویِ Cloudflare نسخهٔ قدیمی است (مسیرِ postex ندارد)،
+         خطایِ شبکه یعنی اتصالِ اینترنت. این دو فرقِ تشخیصیِ بزرگی دارند. */
+      var t = 'اتصال به سرور برقرار نشد';
+      if (e && e.status === 404) t = 'ورکرِ Cloudflare نسخهٔ قدیمی است: مسیرِ postex در آن نیست؛ ورکر را دوباره منتشر کن (کدِ تازه از worker/src/index.js).';
+      else if (e && e.message) t += ' — ' + e.message;
+      if (st) st.textContent = t + '.';
     });
   }
 
