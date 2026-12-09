@@ -593,6 +593,18 @@ const rTt4 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/pos
 const jTt4 = await rTt4.json();
 check('postex/test بعد از قطعی → مدارشکن ریست و اتصالِ سالم سبز', rTt4.status === 200 && jTt4.ok && jTt4.provinces === 1, JSON.stringify(jTt4));
 
+/* v50 — جست‌وجویِ شهر در فهرستِ پستکس: با بخشی از نام، نام‌هایِ واقعی می‌آیند */
+const rPxC1 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/cities?q=' + encodeURIComponent('شیر'), {
+  method: 'GET', headers: { Authorization: 'Bearer test-token' }
+}), envPx, {});
+const jPxC1 = await rPxC1.json();
+check('postex/cities با «شیر» → «شیراز» در نتایج است', rPxC1.status === 200 && jPxC1.ok && jPxC1.total === 5 && Array.isArray(jPxC1.matches) && jPxC1.matches.includes('شیراز'), JSON.stringify(jPxC1));
+const rPxC2 = await worker.fetch(new Request('https://api.banooi.ir/api/admin/postex/cities', {
+  method: 'GET', headers: { Authorization: 'Bearer test-token' }
+}), envPx, {});
+const jPxC2 = await rPxC2.json();
+check('postex/cities بدونِ q → فقط شمارِ کل شهرها، بدونِ نتایج', rPxC2.status === 200 && jPxC2.ok && jPxC2.total === 5 && jPxC2.matches.length === 0, JSON.stringify(jPxC2));
+
 /* پستکسِ خاموش → هیچ درخواستی به پستکس نمی‌رود */
 __resetCaches();
 const sitePxOff = Object.assign({}, site, { postex: { enabled: false } });

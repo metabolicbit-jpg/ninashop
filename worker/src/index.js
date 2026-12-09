@@ -1019,6 +1019,24 @@ export default {
           }
         }
 
+        /* ---------- v50: جست‌وجویِ شهر در فهرستِ پستکس ----------
+           مدیر با بخشی از نام (مثلاً «کاش») نامِ واقعیِ شهر در پستکس را
+           پیدا می‌کند و همان را دقیقاً در فیلدِ «شهرِ مبدأ» می‌گذارد */
+        if (path === '/api/admin/postex/cities' && request.method === 'GET') {
+          if (!env.POSTEX_TOKEN) return json({ ok: false, error: 'توکنِ پستکس در Cloudflare ثبت نشده است (Secret با نامِ POSTEX_TOKEN)' }, 200, origin);
+          const q = normFa(url.searchParams.get('q') || '');
+          try {
+            const map = await pxCityMap(env);
+            const all = Object.keys(map);
+            const matches = q ? all.filter(function (k) {
+              return k.indexOf(q) !== -1 || q.indexOf(k) !== -1;
+            }).slice(0, 20) : [];
+            return json({ ok: true, total: all.length, matches: matches }, 200, origin);
+          } catch (e) {
+            return json({ ok: false, error: (e && e.message) || 'پستکس در دسترس نیست' }, 200, origin);
+          }
+        }
+
         /* ---------- پیامکِ بانکی: تأییدِ خودکار با مبلغِ انگشت‌نگار ----------
            خودکارِ گوشیِ مدیر (MacroDroid/Tasker) متنِ هر پیامکِ واریزی را
            همین‌جا POST می‌کند؛ سرور رقم‌ها را با مبلغِ انگشت‌نگارِ

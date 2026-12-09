@@ -1050,6 +1050,44 @@
     saveLocal(); markDirty('site'); siteDirty = false;
     msg('pubMsg', 'تنظیماتِ پستکس ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
   }
+  /* v50 — جست‌وجویِ شهر در فهرستِ پستکس: با بخشی از نام، نام‌هایِ واقعیِ
+     پستکس می‌آیند؛ لمسِ هر نام آن را در «شهرِ مبدأ» می‌گذارد */
+  function searchPostexCity() {
+    var out = document.getElementById('pxCityResult');
+    var q = R.normDigits(get('px-city-q') || '').trim();
+    if (out && !q) { out.textContent = 'چیزی برایِ جست‌وجو بنویس (مثلاً: کاش).'; return; }
+    if (out) out.textContent = 'در حالِ جست‌وجو…';
+    NinaAPI.adminPostexCities(adminToken(), q).then(function (r) {
+      if (!r || !r.ok) {
+        if (out) out.textContent = (r && r.error) || 'جست‌وجو برقرار نشد.';
+        return;
+      }
+      if (!r.matches || !r.matches.length) {
+        if (out) out.textContent = 'در ' + R.fa(r.total) + ' شهرِ پستکس چیزی شبیهِ «' + q + '» پیدا نشد. بخشِ کوچک‌تری از نام را امتحان کن (مثلاً فقط «کاش»).';
+        return;
+      }
+      if (out) {
+        out.innerHTML = r.total ? 'پستکس ' + R.fa(r.total) + ' شهر دارد؛ این‌ها شبیهِ جست‌وجویِ تو‌اند — لمس کن تا در «شهرِ مبدأ» بنشیند: ' +
+          r.matches.map(function (m) {
+            return '<button type="button" class="btn btn-sm" data-px-city="' + R.esc(m) + '" style="margin:2px">' + R.esc(m) + '</button>';
+          }).join(' ') : '';
+        out.querySelectorAll('[data-px-city]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var name = b.getAttribute('data-px-city');
+            var inp = document.getElementById('px-from');
+            if (inp) inp.value = name;
+            if (out) out.textContent = '«' + name + '» در شهرِ مبدأ گذاشته شد؛ یادت نرود «ذخیرهٔ تنظیماتِ پستکس» و بعد «انتشار» را بزن.';
+          });
+        });
+      }
+    }).catch(function (e) {
+      var t = 'جست‌وجو برقرار نشد';
+      if (e && e.status === 404) t = 'ورکرِ Cloudflare نسخهٔ قدیمی است: مسیرِ cities در آن نیست؛ ورکر را دوباره منتشر کن.';
+      else if (e && e.message) t += ' — ' + e.message;
+      if (out) out.textContent = t + '.';
+    });
+  }
+
   function testPostex() {
     var st = document.getElementById('postexStatus');
     if (st) st.textContent = 'در حالِ آزمایش…';
@@ -2330,6 +2368,12 @@
     on('saveShipping', 'click', saveShipping);
     on('savePostex', 'click', savePostex);
     on('postexTest', 'click', testPostex);
+    /* v50 — جست‌وجویِ شهر در فهرستِ پستکس: نامِ واقعیِ شهر را پیدا می‌کند؛
+       با لمسِ هر نتیجه، همان نام در فیلدِ «شهرِ مبدأ» می‌نشیند */
+    on('pxCitySearch', 'click', searchPostexCity);
+    on('px-city-q', 'keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); searchPostexCity(); }
+    });
     /* v48 — با انتخابِ شناسهٔ جعبه، ابعادِ رسمیِ همان جعبه خودکار در فرم
        می‌نشیند تا ابعادِ پنل هیچ‌وقت با جعبهٔ پستکس ناسازگار نشود */
     on('px-box', 'input', function () {

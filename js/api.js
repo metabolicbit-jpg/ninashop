@@ -188,6 +188,10 @@
     },
     adminPostexTest: function (token) {
       return request('POST', '/api/admin/postex/test', {}, token);
+    },
+    /* v50 — جست‌وجویِ شهر در فهرستِ پستکس؛ جواب: {ok, total, matches:[نام‌ها]} */
+    adminPostexCities: function (token, q) {
+      return request('GET', '/api/admin/postex/cities?q=' + encodeURIComponent(q || ''), null, token);
     }
   };
 })();
