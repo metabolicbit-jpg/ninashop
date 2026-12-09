@@ -175,6 +175,8 @@ const POSTEX_BASE = 'https://api.postex.ir';
    سبکی که جواب داد در حافظهٔ ایزوله می‌ماند. */
 let pxAuthStyle = '';
 let pxCityCache = { at: 0, map: null };
+/* v52.2 — مقدارِ PaymentType که پستکس پذیرفت، در حافظهٔ ماژول (به‌ازایِ هر isolate) */
+let payTypeCache = null;
 /* v44.1: هر درخواستِ پستکس حداکثر ۶ ثانیه فرصت دارد. قبلاً اگر
    api.postex.ir به درخواستِ سرورهایِ خارجی (کلودفلر) جواب نمی‌داد،
    fetch تا ابد معلق می‌ماند: دکمهٔ «آزمایشِ اتصال» برای همیشه روی
@@ -367,6 +369,8 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
     from_city_code: from.code,
     parcels: [{
       to_city_code: to.code,
+      /* v52.2 — پستکس این فیلد را اجباری کرده (خطایِ ۴۰۰: PaymentType required) */
+      paymentType: null,
       parcel_properties: {
         box_type_id: Number(pc.boxId) || 1,
         length: dims.length,
@@ -377,9 +381,32 @@ async function postexQuote(env, cfg, province, city, itemsTotal) {
       }
     }]
   };
-  const data = await postexFetch(env, '/api/v1/shipping/quotes',
-    { method: 'POST', body: JSON.stringify(body) });
-  if (!data) throw pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
+  /* v52.2 — ارزش‌هایِ مجازِ PaymentType در هیچ منبعِ عمومی‌ای ثبت نشده؛ پس چند
+     مقدارِ محتمل را به‌ترتیب امتحان می‌کنیم و اولینِ پذیرفته‌شده را در حافظهٔ
+     ماژول نگه می‌داریم تا درخواست‌هایِ بعدی از همان شروع شوند. فقط خطایِ ۴۰۰
+     (اعتبارسنجی) مقدارِ بعدی را امتحان می‌کند؛ بقیهٔ خطاها همان‌جا بالا می‌آیند. */
+  const PAY_TYPES = ['prepaid', 'پیشکرایه', 1, 'PrePaid', 'postpaid', 'cod'];
+  const candidates = (payTypeCache !== null && PAY_TYPES.indexOf(payTypeCache) !== -1)
+    ? [payTypeCache].concat(PAY_TYPES.filter(function (t) { return t !== payTypeCache; }))
+    : PAY_TYPES;
+  let data = null;
+  let lastPayErr = null;
+  for (const pt of candidates) {
+    body.parcels[0].paymentType = pt;
+    let res = null;
+    try {
+      res = await postexFetch(env, '/api/v1/shipping/quotes', { method: 'POST', body: JSON.stringify(body) });
+    } catch (e) {
+      if (e && e.status === 400) { lastPayErr = e; continue; }
+      throw e;
+    }
+    if (res) { payTypeCache = pt; data = res; break; }
+    lastPayErr = pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
+  }
+  if (!data) {
+    if (lastPayErr) throw lastPayErr;
+    throw pxErr('bad_json', 'جوابِ پستکس متنِ قابلِ خواندن نبود');
+  }
   const arr = Array.isArray(data) ? data
     : (data && (data.data || data.quotes || data.result || data.items)) || [];
   let best = null;
@@ -637,6 +664,8 @@ export function __resetCaches() {
   pxAuthStyle = ''; pxCityCache = { at: 0, map: null };
   /* v48 — کشِ جعبه‌ها و مدارشکن هم پاک شوند */
   pxBoxCache = { at: 0, list: null }; pxDownUntil = 0;
+  /* v52.2 — مقدارِ PaymentTypeِ آموخته‌شده هم پاک شود */
+  payTypeCache = null;
 }
 /* اعلانِ پس‌زمینه: جوابِ درخواست را نگه نمی‌دارد */
 function pushLater(ctx, env, title, text, url) {

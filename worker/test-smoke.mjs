@@ -454,6 +454,19 @@ function mockWithPostex(mode) {
       if (mode === 'bad400' && u.includes('/shipping/quotes')) {
         return new Response(JSON.stringify({ message: 'box_type_id نامعتبر است' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
+      if (u.includes('/shipping/quotes')) {
+        /* v52.2 — مثلِ پستکسِ واقعی: paymentType اجباری است و فقط «prepaid» را می‌پذیرد */
+        let pb = null; try { pb = JSON.parse((init && init.body) || '{}'); } catch (e) {}
+        const pt = pb && pb.parcels && pb.parcels[0] && pb.parcels[0].paymentType;
+        if (pt === undefined || pt === null) {
+          return new Response(JSON.stringify({ errors: { 'Parcels[0].PaymentType': ['The PaymentType field is required.'] } }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (pt !== 'prepaid') {
+          return new Response(JSON.stringify({ errors: { 'Parcels[0].PaymentType': ['The value is not valid.'] } }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+      }
       if (u.includes('/locality/cities/all')) {
         return new Response(JSON.stringify({ data: [
           { code: 1, name: 'تهران', province: 'تهران' },
@@ -501,6 +514,9 @@ const qBody = postexCalls.find(c => c.u.includes('/shipping/quotes') && c.body);
 check('quote پستکس → بدنهٔ درخواست با ابعادِ رسمیِ جعبه (۱۰×۱۰×۱۵، نه ۲۰×۱۵×۵)',
   !!qBody && qBody.body.includes('"length":10') && qBody.body.includes('"width":10') &&
   qBody.body.includes('"height":15') && !qBody.body.includes('"length":20'), qBody && qBody.body);
+/* v52.2 — فیلدِ اجباریِ PaymentType در بدنهٔ برنده هست */
+check('quote پستکس → بدنهٔ درخواست paymentType دارد',
+  !!qBody && qBody.body.includes('"paymentType":"prepaid"'), qBody && qBody.body);
 
 /* سفارش: قیمتِ نهایی با نرخِ زندهٔ پستکس */
 const rOpx = await worker.fetch(new Request('https://api.banooi.ir/api/orders', {
