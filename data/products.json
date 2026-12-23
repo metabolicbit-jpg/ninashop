@@ -116,7 +116,7 @@
     "featured": 1,
     "oldPrice": 0,
     "colors": [],
-    "image": "assets/products/p1798051928287-1-1798061296469.jpg",
+    "image": "assets/products/p1798051928287-1-1798062848178.jpg",
     "name": "کرم وازلینی",
     "category": "لوازم آرایشی",
     "badge": "",
@@ -129,10 +129,10 @@
     "stock": 5,
     "bare": 1,
     "images": [
-      "assets/products/p1798051928287-1-1798061296469.jpg"
+      "assets/products/p1798051928287-1-1798062848178.jpg"
     ],
-    "bg": "rgb(253,186,211)",
-    "imgVer": 1798061296469
+    "bg": "rgb(253,212,224)",
+    "imgVer": 1798062848178
   },
   {
     "id": "p1798052233519",
