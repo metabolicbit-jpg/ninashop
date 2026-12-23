@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v58';
+  window.__panelVersion = 'v59';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -40,6 +40,16 @@
   var K_D1ONLY = 'nina_v1_admin_d1only';
   var d1only = {};
   var pendingUploads = [];  /* [{path, base64}] عکس‌هایِ در انتظارِ انتشار */
+  /* v59 — صفِ آپلود تا امروز فقط در حافظه بود: اگر بینِ ذخیرهٔ محصول و
+     انتشار، پنل رفرش می‌شد، عکس‌ها از صف می‌افتادند؛ انتشار «کامل» گزارش
+     می‌شد ولی فایل‌ها هرگز به گیت‌هاب نمی‌رفتند و عکسِ محصول همه‌جا می‌شکست
+     (اتفاقِ ۲۳ دسامبر با کرمِ وازلین و عطرِ قلمی اسد). حالا صف در
+     localStorage می‌ماند و از رفرش جان سالم به‌در می‌برد. */
+  try { pendingUploads = JSON.parse(localStorage.getItem('nina_v1_admin_uploads') || '[]') || []; }
+  catch (e) { pendingUploads = []; }
+  function saveUploads() {
+    try { localStorage.setItem('nina_v1_admin_uploads', JSON.stringify(pendingUploads)); } catch (e) {}
+  }
   var editing = null, editingT = null, editingP = null, editingQ = null, editingC = null;
   var pendingImage = null;  /* {base64, name} عکسِ محصولِ در حالِ ویرایش */
   var imageRemoved = false;
@@ -636,6 +646,7 @@
       /* عکسِ تازه: مسیرِ یکتا تا فایلِ قبلی بازنویسی نشود */
       var imgPath = 'assets/products/' + p.id + '-' + (i + 1) + '-' + stamp + '.jpg';
       pendingUploads.push({ path: imgPath, base64: g.b64 });
+      saveUploads();
       galPaths.push(imgPath);
     });
     p.images = galPaths;
@@ -815,7 +826,8 @@
     if (catImgRemoved) { c.image = ''; c.imgVer = ''; }
     if (pendingCatImg) {
       var path = 'assets/cats/cat-' + (editingC.idx === null ? data.categories.length : editingC.idx) + '.png';
-      pendingUploads.push({ path: path, b64: pendingCatImg });
+      pendingUploads.push({ path: path, base64: pendingCatImg });
+      saveUploads();
       c.image = path; c.imgVer = Date.now();
     }
     pendingCatImg = null; catImgRemoved = false;
@@ -922,6 +934,7 @@
       if (pendingBannerImg[i]) {
         var path = 'assets/banners/banner-' + n + '.png';
         pendingUploads.push({ path: path, base64: pendingBannerImg[i] });
+        saveUploads();
         b.image = path; b.imgVer = Date.now();
       }
       arr.push(b);
@@ -1895,6 +1908,7 @@
             var ex = pendingUploads.filter(function (u) { return u.path === path; })[0];
             if (ex) ex.base64 = b64;
             else pendingUploads.push({ path: path, base64: b64 });
+            saveUploads();
           });
         });
       }, Promise.resolve());
@@ -2065,6 +2079,7 @@
             okItems.push(u.path);
             var i = pendingUploads.indexOf(u);
             if (i > -1) pendingUploads.splice(i, 1);
+            saveUploads();
           })
           .catch(function (e) { errItems.push(u.path + ' ← ' + ghErrText(e)); });
       }
