@@ -944,9 +944,13 @@ export default {
           const cfg = await siteCfg(env);
           const out = { ok: true, engine: 'تعرفهٔ رسمیِ پست ۱۴۰۵ — محاسبهٔ داخلی، بدونِ API بیرونی' };
           const pc = cfg.postex || {};
-          const origin = pc.originProvince || 'اصفهان';
+          /* نامِ متغیر باید originProv باشد: اگر origin بگیرد، همان‌نامِ
+             مبدأِ درخواست را سایه می‌اندازد و هدرِ CORS به «اصفهان» تبدیل
+             می‌شود؛ مرورگر جواب را بلاک می‌کند و پنل «اتصال به سرور برقرار
+             نشد» می‌بیند (باگِ v58). */
+          const originProv = pc.originProvince || 'اصفهان';
           const samples = [];
-          for (const dest of [origin, 'قم', 'تهران']) {
+          for (const dest of [originProv, 'قم', 'تهران']) {
             try {
               const q = await tariffQuote(env, cfg, dest, dest, 500000);
               samples.push({ province: dest, ok: true, cost: q.cost, note: q.note });
@@ -955,7 +959,7 @@ export default {
             }
           }
           out.samples = samples;
-          const dest = normFa(origin) === normFa('تهران') ? 'کرج' : 'تهران';
+          const dest = normFa(originProv) === normFa('تهران') ? 'کرج' : 'تهران';
           try {
             const q = await tariffQuote(env, cfg, dest, dest, 500000);
             out.quoteTest = { ok: true, cost: q.cost, dest: dest, note: q.note || '' };
