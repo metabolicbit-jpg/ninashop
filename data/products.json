@@ -116,9 +116,9 @@
     "featured": 1,
     "oldPrice": 0,
     "colors": [],
-    "image": "assets/products/p1798051928287-1-1798052110651.jpg",
-    "name": "کرم وازلین",
-    "category": "",
+    "image": "assets/products/p1798051928287-1-1798061153039.jpg",
+    "name": "کرم وازلینی",
+    "category": "لوازم آرایشی",
     "badge": "",
     "price": 85000,
     "weightGrams": 35,
@@ -127,12 +127,12 @@
     "art": "",
     "sizes": [],
     "stock": 5,
-    "bare": 0,
+    "bare": 1,
     "images": [
-      "assets/products/p1798051928287-1-1798052110651.jpg"
+      "assets/products/p1798051928287-1-1798061153039.jpg"
     ],
-    "bg": "rgb(255,255,255)",
-    "imgVer": 1798052110651
+    "bg": "rgb(253,186,211)",
+    "imgVer": 1798061153039
   },
   {
     "id": "p1798052233519",
