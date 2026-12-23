@@ -394,13 +394,15 @@ function loginFail(email) {
   loginFails[email] = f;
 }
 
-/* خواندنِ کاربر از توکنِ Bearer؛ null یعنی وارد نشده یا نشستِ منقضی */
+/* خواندنِ کاربر از توکنِ Bearer؛ null یعنی وارد نشده یا نشستِ منقضی.
+   v60: ستونِ email در sessions نقشِ «کلیدِ کاربر» را دارد (ایمیل یا
+   موبایل)؛ users هم با هر دو ستون جستجو می‌شود. */
 async function sessionUser(env, request) {
   const m = (request.headers.get('Authorization') || '').match(/^Bearer ([0-9a-f]{48})$/);
   if (!m) return null;
   const s = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token=?1').bind(m[1]).first();
   if (!s || s.expires_at < Date.now()) return null;
-  return await env.DB.prepare('SELECT email, name, created_at FROM users WHERE email=?1').bind(s.email).first();
+  return await env.DB.prepare('SELECT email, phone, name, family, national_id, card_number, created_at FROM users WHERE email=?1 OR phone=?1').bind(s.email).first();
 }
 async function newSession(env, email) {
   const token = newSessionToken();
@@ -409,6 +411,110 @@ async function newSession(env, email) {
     .bind(token, email, now, now + SESSION_TTL).run();
   return token;
 }
+
+/* ============================================================
+   v60 — ورود با شمارهٔ موبایل (کدِ تأیید پیامکی) و مشخصاتِ شخصی
+   کاربرِ موبایلی در همان جدولِ users است؛ ستونِ email نقشِ «کلیدِ
+   کاربر» را دارد: برایِ کاربرِ ایمیلی، خودِ ایمیل؛ برایِ کاربرِ
+   موبایلی، شمارهٔ موبایل. ستونِ phone شمارهٔ واقعی را نگه می‌دارد.
+   ============================================================ */
+
+/* رقم‌های فارسی/عربی → لاتین (نامِ normDigits از قبل برایِ متنِ پیامکِ
+   بانکی هست و نباید عوض شود؛ این یکی جدا است) */
+function faDigitsToLatin(s) {
+  return String(s || '')
+    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+/* 09xxxxxxxxx — با ۹۸ هم که بنویسد درست می‌شود */
+function normPhone(s) {
+  let p = faDigitsToLatin(s).replace(/[\s\-()]/g, '');
+  if (p.indexOf('+98') === 0) p = '0' + p.slice(3);
+  else if (p.indexOf('98') === 0 && p.length === 12) p = '0' + p.slice(2);
+  else if (p.indexOf('9') === 0 && p.length === 10) p = '0' + p;
+  return /^[0-9]{11}$/.test(p) && p.indexOf('09') === 0 ? p : '';
+}
+
+/* کد ملی ایران: ۱۰ رقم، رقمِ کنترلی با الگوریتمِ رسمی */
+function validNationalId(s) {
+  const c = faDigitsToLatin(s);
+  if (!/^[0-9]{10}$/.test(c)) return false;
+  if (/^(\d)\1{9}$/.test(c)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(c[i]) * (10 - i);
+  const r = sum % 11;
+  const chk = Number(c[9]);
+  return (r < 2) ? chk === r : chk === 11 - r;
+}
+
+/* شمارهٔ کارت: ۱۶ رقم با الگوریتمِ Luhn (با فاصله یا خط تیره هم که بنویسد) */
+function validCardNumber(s) {
+  const c = faDigitsToLatin(s).replace(/[\s\-]/g, '');
+  if (!/^[0-9]{16}$/.test(c)) return false;
+  let sum = 0;
+  for (let i = 0; i < 16; i++) {
+    let d = Number(c[i]);
+    if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+/* جدولِ کدها و ستون‌هایِ تازهٔ users — یک بار در هر ایزوله */
+let otpSchemaReady = false;
+async function ensureOtpSchema(env) {
+  if (otpSchemaReady) return;
+  const stmts = [
+    'CREATE TABLE IF NOT EXISTS otp_codes (phone TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)',
+    'ALTER TABLE users ADD COLUMN phone TEXT',
+    'ALTER TABLE users ADD COLUMN family TEXT DEFAULT \'\'',
+    'ALTER TABLE users ADD COLUMN national_id TEXT DEFAULT \'\'',
+    'ALTER TABLE users ADD COLUMN card_number TEXT DEFAULT \'\''
+  ];
+  for (const sql of stmts) {
+    try { await env.DB.prepare(sql).run(); } catch (e) { /* ستون از قبل هست */ }
+  }
+  otpSchemaReady = true;
+}
+
+/* هشِ کد: SHA-256 با فلفلِ ثابت — کدِ ۶ رقمی با سقفِ ۵ تلاش و ۲ دقیقه
+   انقضا در برابرِ حدس‌زدن محافظت می‌شود؛ فلفل، جدولِ دزدیده‌شده را
+   هم بی‌فایده می‌کند. */
+const OTP_PEPPER = 'nina-banooi-otp-v1';
+async function hashOtp(phone, code) {
+  const data = new TextEncoder().encode(phone + ':' + code + ':' + OTP_PEPPER);
+  const bits = await crypto.subtle.digest('SHA-256', data);
+  return bytesToB64(new Uint8Array(bits));
+}
+
+/* ارسالِ کد با قالبِ آمادهٔ آریانت (ready.otp). کلیدِ service_role
+   فقط در Secret کلودفلر است (ARIANET_SMS_KEY) و هرگز به مرورگر
+   نمی‌رسد. در خطا، کدِ خطایِ آریانت برگردانده می‌شود تا هنگامِ
+   راه‌اندازی، علت از پیامِ پنل خوانده شود. */
+const ARIANET_SMS_URL = 'https://pv301skbs0uy0zelyulg.baas.arianet.app/sms/v1/send';
+async function sendOtpSms(env, phone, code) {
+  if (!env.ARIANET_SMS_KEY) return { error: 'کلیدِ پیامک رویِ سرور تنظیم نشده است' };
+  let r;
+  try {
+    r = await fetch(ARIANET_SMS_URL, {
+      method: 'POST',
+      headers: { 'apikey': env.ARIANET_SMS_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: phone, template: 'ready.otp', params: { app: 'بانویی', code: code, minutes: '2' } })
+    });
+  } catch (e) { return { error: 'اتصال به سرویسِ پیامک برقرار نشد' }; }
+  let j = null;
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const code2 = (j && (j.error && (j.error.code || j.error.message))) || (j && j.code) || ('HTTP ' + r.status);
+    return { error: String(code2) };
+  }
+  return { ok: true };
+}
+
+const OTP_TTL_MS = 2 * 60000;        /* اعتبارِ کد: ۲ دقیقه */
+const OTP_MAX_ATTEMPTS = 5;          /* سقفِ تلاش برایِ هر کد */
+const OTP_RESEND_MS = 60000;         /* فاصلهٔ دو درخواستِ پشتِ‌سرهم */
+const OTP_HOURLY_CAP = 5;            /* سقفِ کد در ساعت برایِ هر شماره */
 
 /* ---------- اقلام: تطبیق با محصولاتِ واقعیِ سایت ---------- */
 async function priceItems(env, rawItems, buyer) {
@@ -772,10 +878,110 @@ export default {
         return json({ ok: true }, 200, origin);
       }
 
+      /* ---------- v60: ورود با موبایل (کدِ تأیید پیامکی) ---------- */
+
+      /* گامِ ۱: درخواستِ کد. کدِ ۶ رقمی می‌سازد، هشش را ۲ دقیقه در D1
+         می‌گذارد و با قالبِ ready.otp آریانت می‌فرستد. */
+      if (path === '/api/auth/otp/request' && request.method === 'POST') {
+        await ensureOtpSchema(env);
+        const body = await request.json().catch(() => null);
+        const phone = normPhone(body && body.phone);
+        if (!phone) return json({ error: 'شمارهٔ موبایل را درست بنویس (مثلِ ۰۹۱۲۳۴۵۶۷۸۹)' }, 400, origin);
+        const now = Date.now();
+        const last = await env.DB.prepare('SELECT created_at FROM otp_codes WHERE phone=?1').bind(phone).first();
+        if (last && now - last.created_at < OTP_RESEND_MS) {
+          return json({ error: 'کد همین حالا فرستاده شد؛ یک دقیقه صبر کن' }, 429, origin);
+        }
+        const hourly = await env.DB.prepare(
+          'SELECT COUNT(*) AS n FROM otp_codes WHERE phone=?1 AND created_at>?2'
+        ).bind(phone, now - 3600000).first();
+        if (hourly && hourly.n >= OTP_HOURLY_CAP) {
+          return json({ error: 'تعدادِ کدهایِ این ساعت پر شده؛ بعداً دوباره' }, 429, origin);
+        }
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        await env.DB.prepare(
+          'INSERT INTO otp_codes (phone,code_hash,expires_at,attempts,created_at) VALUES (?1,?2,?3,0,?4) ' +
+          'ON CONFLICT(phone) DO UPDATE SET code_hash=?2, expires_at=?3, attempts=0, created_at=?4'
+        ).bind(phone, await hashOtp(phone, code), now + OTP_TTL_MS, now).run();
+        const sms = await sendOtpSms(env, phone, code);
+        if (sms.error) return json({ error: 'پیامک فرستاده نشد؛ به پشتیبانی خبر بده', smsError: sms.error }, 502, origin);
+        return json({ ok: true }, 200, origin);
+      }
+
+      /* گامِ ۲: تأییدِ کد. کاربرِ موجود وارد می‌شود؛ کاربرِ تازه ساخته
+         می‌شود (مشخصاتش بعداً در فرمِ ثبت‌نام کامل می‌شود). */
+      if (path === '/api/auth/otp/verify' && request.method === 'POST') {
+        await ensureOtpSchema(env);
+        const body = await request.json().catch(() => null);
+        const phone = normPhone(body && body.phone);
+        const code = faDigitsToLatin(body && body.code).replace(/[^0-9]/g, '');
+        if (!phone) return json({ error: 'شمارهٔ موبایل نامعتبر است' }, 400, origin);
+        if (!/^[0-9]{6}$/.test(code)) return json({ error: 'کدِ ۶ رقمی را وارد کن' }, 400, origin);
+        const row = await env.DB.prepare('SELECT code_hash, expires_at, attempts FROM otp_codes WHERE phone=?1').bind(phone).first();
+        if (!row) return json({ error: 'اول کد بگیر' }, 400, origin);
+        if (row.expires_at < Date.now()) return json({ error: 'کد منقضی شد؛ دوباره بگیر' }, 400, origin);
+        if (row.attempts >= OTP_MAX_ATTEMPTS) return json({ error: 'تلاش‌هایِ زیاد؛ کدِ تازه بگیر' }, 429, origin);
+        const good = row.code_hash === await hashOtp(phone, code);
+        if (!good) {
+          await env.DB.prepare('UPDATE otp_codes SET attempts=attempts+1 WHERE phone=?1').bind(phone).run();
+          return json({ error: 'کد درست نیست' }, 401, origin);
+        }
+        await env.DB.prepare('DELETE FROM otp_codes WHERE phone=?1').bind(phone).run();
+        let u = await env.DB.prepare('SELECT email, phone, name, family, national_id, card_number, created_at FROM users WHERE email=?1 OR phone=?1').bind(phone).first();
+        let isNew = false;
+        if (!u) {
+          isNew = true;
+          await env.DB.prepare('INSERT INTO users (email,name,pass,created_at,phone) VALUES (?1,\'\',\'otp\',?2,?3)')
+            .bind(phone, Date.now(), phone).run();
+          u = await env.DB.prepare('SELECT email, phone, name, family, national_id, card_number, created_at FROM users WHERE email=?1').bind(phone).first();
+        }
+        const token = await newSession(env, u.email);
+        return json({
+          ok: true, token: token, isNew: isNew,
+          phone: u.phone || phone, name: u.name || '', family: u.family || '',
+          profileComplete: !!(u.name && u.family && u.national_id)
+        }, 200, origin);
+      }
+
       if (path === '/api/me' && request.method === 'GET') {
         const u = await sessionUser(env, request);
         if (!u) return json({ error: 'وارد نشده‌ای' }, 401, origin);
-        return json({ ok: true, email: u.email, name: u.name || '', created: u.created_at }, 200, origin);
+        return json({
+          ok: true, email: u.email.indexOf('@') !== -1 ? u.email : '', phone: u.phone || '',
+          name: u.name || '', family: u.family || '',
+          nationalId: u.national_id || '', cardNumber: u.card_number || '',
+          created: u.created_at
+        }, 200, origin);
+      }
+
+      /* v60: ذخیرهٔ مشخصاتِ شخصی (ثبت‌نام و ویرایشِ بعدی) */
+      if (path === '/api/me/profile' && request.method === 'PUT') {
+        const u = await sessionUser(env, request);
+        if (!u) return json({ error: 'وارد نشده‌ای' }, 401, origin);
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const name = String(body.name || '').trim().slice(0, 40);
+        const family = String(body.family || '').trim().slice(0, 40);
+        const nid = faDigitsToLatin(body.national_id);
+        const card = faDigitsToLatin(body.cardNumber);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!name || !family) return json({ error: 'نام و نام خانوادگی را بنویس' }, 400, origin);
+        if (!validNationalId(nid)) return json({ error: 'کد ملی ۱۰ رقمی درست نیست' }, 400, origin);
+        if (card && !validCardNumber(card)) return json({ error: 'شمارهٔ کارت ۱۶ رقمی درست نیست' }, 400, origin);
+        if (email && !validEmail(email)) return json({ error: 'ایمیل را درست بنویس' }, 400, origin);
+        /* کاربرِ موبایلی که ایمیل داد و ایمیلش هنوز خالی است: ایمیل، کلیدِ
+           کاربر می‌شود (اگر قبلاً کسی با آن ایمیل حساب نساخته باشد) */
+        const setEmail = email && u.email.indexOf('@') === -1;
+        if (setEmail) {
+          const dup = await env.DB.prepare('SELECT email FROM users WHERE email=?1').bind(email).first();
+          if (dup) return json({ error: 'با این ایمیل قبلاً حساب ساخته شده' }, 409, origin);
+        }
+        const sets = ['name=?1', 'family=?2', 'national_id=?3', 'card_number=?4'];
+        const binds = [name, family, nid, card];
+        if (setEmail) { sets.push('email=?' + (binds.length + 1)); binds.push(email); }
+        binds.push(u.email);
+        await env.DB.prepare('UPDATE users SET ' + sets.join(', ') + ' WHERE email=?' + binds.length).bind(...binds).run();
+        return json({ ok: true, name: name, family: family, nationalId: nid, cardNumber: card, email: setEmail ? email : (u.email.indexOf('@') !== -1 ? u.email : '') }, 200, origin);
       }
 
       /* سفارش‌هایِ من: هر سفارشی که هنگامِ خرید با این ایمیل ثبت شده باشد.
@@ -785,7 +991,7 @@ export default {
         const u = await sessionUser(env, request);
         if (!u) return json({ error: 'وارد نشده‌ای' }, 401, origin);
         const { results } = await env.DB.prepare(
-          'SELECT * FROM orders WHERE buyer_email=?1 ORDER BY created_at DESC LIMIT 100'
+          'SELECT * FROM orders WHERE buyer_email=?1 OR buyer_phone=?1 ORDER BY created_at DESC LIMIT 100'
         ).bind(u.email).all();
         const orders = (results || []).map(function (o) {
           let items = [], pricing = null;

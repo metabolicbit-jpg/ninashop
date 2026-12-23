@@ -51,9 +51,23 @@ CREATE TABLE IF NOT EXISTS content (
 -- حسابِ کاربریِ مشتری (ورود با ایمیل و رمز). رمز هرگز خام ذخیره نمی‌شود:
 -- PBKDF2-SHA256 با ۱۰۰هزار دور و نمکِ تصادفی، به شکل pbkdf2$dor$salt$hash.
 CREATE TABLE IF NOT EXISTS users (
-  email      TEXT PRIMARY KEY,                -- همیشه حروفِ کوچک
-  name       TEXT NOT NULL DEFAULT '',
-  pass       TEXT NOT NULL,
+  email        TEXT PRIMARY KEY,                -- کلیدِ کاربر: ایمیل یا (v60) شمارهٔ موبایل
+  name         TEXT NOT NULL DEFAULT '',
+  pass         TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  phone        TEXT,                            -- v60: شمارهٔ موبایلِ کاربرِ موبایلی
+  family       TEXT DEFAULT '',                 -- v60: نام خانوادگی
+  national_id  TEXT DEFAULT '',                 -- v60: کد ملی (الگوریتمِ کنترلی سمتِ سرور)
+  card_number  TEXT DEFAULT ''                  -- v60: شمارهٔ کارت برایِ بازگشتِ وجه (Luhn)
+);
+CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone);
+
+-- v60: کدهایِ تأییدِ پیامکی (ورود با موبایل). هشِ کد با فلفل؛ ۲ دقیقه اعتبار.
+CREATE TABLE IF NOT EXISTS otp_codes (
+  phone      TEXT PRIMARY KEY,
+  code_hash  TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts   INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 

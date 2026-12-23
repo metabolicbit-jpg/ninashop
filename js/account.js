@@ -18,7 +18,9 @@
     { id: 'profile', label: 'حساب', ic: 'user' }
   ];
   var tab = 'orders';
-  var lmode = 'login';        /* ورود یا ساختِ حساب */
+  var lmode = 'phone';         /* v60: 'phone' (کدِ پیامکی) یا 'email' */
+  var otp = null;              /* {phone, resendAt} هنگامِ انتظارِ کد */
+  var editingProfile = false;  /* فرمِ ویرایشِ مشخصات باز است */
   var serverOrders = null;    /* null = هنوز نخوانده */
   var session = loadSession();
 
@@ -136,31 +138,80 @@
       '<a class="btn btn-ghost btn-block" href="wishlist.html">' + R.icon('heart') + ' صفحهٔ علاقه‌مندی‌ها</a></div>';
   }
 
-  /* ---------- تبِ حساب: ورود / ساختِ حساب / اطلاعات ---------- */
+  /* ---------- تبِ حساب: ورود با موبایل (کدِ پیامکی) یا ایمیل ---------- */
+  function profileComplete(s) {
+    return !!(s && s.name && s.family && s.nationalId);
+  }
   function loginHTML() {
-    var isReg = lmode === 'register';
-    return '<div class="panel-card acc-login" id="accLogin">' +
-      '<h3>' + R.icon('user') + (isReg ? ' ساختِ حساب' : ' ورود') + '</h3>' +
+    var isMail = lmode === 'email';
+    var h = '<div class="panel-card acc-login" id="accLogin">' +
+      '<h3>' + R.icon('user') + ' ورود</h3>' +
       '<div class="acc-login-tabs">' +
-        '<button type="button" class="acc-login-tab' + (!isReg ? ' active' : '') + '" data-lmode="login">ورود</button>' +
-        '<button type="button" class="acc-login-tab' + (isReg ? ' active' : '') + '" data-lmode="register">ساختِ حساب</button>' +
-      '</div>' +
-      (isReg ? '<div class="field"><label for="l-name">نام (اختیاری)</label><input id="l-name" type="text" autocomplete="name"></div>' : '') +
-      '<div class="field"><label for="l-email">ایمیل</label><input id="l-email" type="email" dir="ltr" autocomplete="email" placeholder="you@example.com"></div>' +
-      '<div class="field"><label for="l-pass">رمزِ عبور</label><input id="l-pass" type="password" dir="ltr" autocomplete="' + (isReg ? 'new-password' : 'current-password') + '" placeholder="دست‌کم ۶ نویسه"></div>' +
-      '<button type="button" class="btn btn-primary btn-block" id="l-submit">' + (isReg ? 'ساختِ حساب' : 'ورود') + '</button>' +
-      '<p class="hint" id="l-msg" style="display:none"></p>' +
-      '<p class="hint">' + R.icon('info') + ' سفارش‌هایی که هنگامِ خرید با این ایمیل ثبت شوند، همین‌جا رویِ همهٔ دستگاه‌هایت دیده می‌شوند.</p>' +
-    '</div>';
+        '<button type="button" class="acc-login-tab' + (!isMail ? ' active' : '') + '" data-lmode="phone">با موبایل</button>' +
+        '<button type="button" class="acc-login-tab' + (isMail ? ' active' : '') + '" data-lmode="email">با ایمیل</button>' +
+      '</div>';
+    if (!isMail) {
+      if (!otp) {
+        h += '<div class="field"><label for="l-phone">شمارهٔ موبایل</label>' +
+          '<input id="l-phone" type="tel" dir="ltr" inputmode="numeric" autocomplete="tel" placeholder="09123456789"></div>' +
+          '<button type="button" class="btn btn-primary btn-block" id="otpSend">دریافتِ کدِ تأیید</button>' +
+          '<p class="hint">' + R.icon('info') + ' کدِ ۶ رقمی پیامک می‌شود؛ با همان شماره وارد می‌شوی و سفارش‌هایت همه‌جا دیده می‌شود.</p>';
+      } else {
+        h += '<p class="hint">کدِ تأیید به <b dir="ltr">' + esc(otp.phone) + '</b> پیامک شد. ' +
+          '<a href="#" id="otpChange">تغییرِ شماره</a></p>' +
+          '<div class="field"><label for="l-code">کدِ ۶ رقمی</label>' +
+          '<input id="l-code" type="text" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="﹘﹘﹘﹘﹘﹘"></div>' +
+          '<button type="button" class="btn btn-primary btn-block" id="otpVerify">ورود</button>' +
+          '<button type="button" class="btn btn-ghost btn-block" id="otpResend"' + (otp.resendAt > Date.now() ? ' disabled' : '') + '>ارسالِ دوبارهٔ کد</button>';
+      }
+    } else {
+      h += '<div class="field"><label for="l-email">ایمیل</label><input id="l-email" type="email" dir="ltr" autocomplete="email" placeholder="you@example.com"></div>' +
+        '<div class="field"><label for="l-pass">رمزِ عبور</label><input id="l-pass" type="password" dir="ltr" autocomplete="current-password" placeholder="دست‌کم ۶ نویسه"></div>' +
+        '<button type="button" class="btn btn-primary btn-block" id="l-submit">ورود</button>';
+    }
+    return h + '<p class="hint" id="l-msg" style="display:none"></p></div>';
+  }
+
+  /* فرمِ مشخصاتِ شخصی: هم برایِ تکمیلِ ثبت‌نام هم ویرایشِ بعدی */
+  function profileFormHTML(p, title, submitLabel) {
+    p = p || {};
+    return '<div class="panel-card" id="profileForm">' +
+      '<h3>' + R.icon('pen') + ' ' + title + '</h3>' +
+      '<div class="field"><label for="p-name">نام</label><input id="p-name" type="text" autocomplete="given-name" value="' + esc(p.name || '') + '"></div>' +
+      '<div class="field"><label for="p-family">نام خانوادگی</label><input id="p-family" type="text" autocomplete="family-name" value="' + esc(p.family || '') + '"></div>' +
+      '<div class="field"><label for="p-nid">کد ملی (۱۰ رقم، بدونِ خط تیره)</label><input id="p-nid" type="text" dir="ltr" inputmode="numeric" maxlength="10" value="' + esc(p.nationalId || '') + '"></div>' +
+      '<div class="field"><label for="p-card">شمارهٔ کارت برایِ بازگشتِ وجه (اختیاری)</label><input id="p-card" type="text" dir="ltr" inputmode="numeric" maxlength="19" placeholder="6037XXXXXXXXXXXX" value="' + esc(p.cardNumber || '') + '"></div>' +
+      '<div class="field"><label for="p-email">ایمیل (اختیاری)</label><input id="p-email" type="email" dir="ltr" autocomplete="email" placeholder="you@example.com" value="' + esc(p.email || '') + '"></div>' +
+      '<label class="field" style="display:flex;gap:8px;align-items:flex-start"><input id="p-accept" type="checkbox" style="width:auto;margin-top:4px">' +
+      '<span style="font-size:13px">صحتِ اطلاعاتِ بالا را تأیید می‌کنم و می‌پذیرم که در خریدهایِ بعدی برایِ بازگشتِ وجه و پیگیریِ سفارش از آن‌ها استفاده می‌شود.</span></label>' +
+      '<button type="button" class="btn btn-primary btn-block" id="profileSave">' + submitLabel + '</button>' +
+      (editingProfile ? '<button type="button" class="btn btn-ghost btn-block" id="profileCancel">انصراف</button>' : '') +
+      '<p class="hint" id="p-msg" style="display:none"></p>' +
+      '<p class="hint">' + R.icon('shield') + ' کد ملی و شمارهٔ کارت فقط رویِ سرورِ فروشگاه ذخیره می‌شود و برایِ بازگشتِ وجه و مطابقتِ هویت به‌کار می‌رود.</p>' +
+      '</div>';
   }
 
   function profileHTML() {
-    var nm = session.name || '';
+    var s = session;
+    var who = (s.name || s.family) ? esc((s.name || '') + ' ' + (s.family || '')) : 'بدونِ نام';
+    var idline = s.phone
+      ? '<div class="acc-profile-row">' + R.icon('phone') + '<b dir="ltr">' + esc(s.phone) + '</b></div>'
+      : '<div class="acc-profile-row">' + R.icon('pen') + '<b dir="ltr">' + esc(s.email || '') + '</b></div>';
+    var cardMask = s.cardNumber ? '**** **** **** ' + esc(s.cardNumber.slice(-4)) : 'ثبت نشده';
+    var need = profileComplete(s) ? '' :
+      '<p class="hint" style="color:#e8536f">مشخصاتت کامل نیست؛ برایِ پیگیریِ بهترِ سفارش و بازگشتِ وجه، فرمِ زیر را پر کن.</p>';
     return '<div class="panel-card"><h3>' + R.icon('user') + ' حسابِ من</h3>' +
-      '<div class="acc-profile-row">' + R.icon('user') + '<span>' + (nm ? esc(nm) : 'بدونِ نام') + '</span></div>' +
-      '<div class="acc-profile-row">' + R.icon('pen') + '<b dir="ltr">' + esc(session.email) + '</b></div>' +
-      '<button type="button" class="btn btn-ghost btn-block" id="logoutBtn" style="margin-top:12px">' + R.icon('arrow-left') + ' خروج از حساب</button>' +
-      '</div>';
+      '<div class="acc-profile-row">' + R.icon('user') + '<span>' + who + '</span></div>' +
+      idline +
+      '<div class="acc-profile-row">' + R.icon('shield') + '<span>کدِ ملی: ' + esc(s.nationalId || 'ثبت نشده') + '</span></div>' +
+      '<div class="acc-profile-row">' + R.icon('wallet') + '<span>کارتِ بازگشتِ وجه: <span dir="ltr">' + cardMask + '</span></span></div>' +
+      '<button type="button" class="btn btn-ghost btn-block" id="profileEdit" style="margin-top:12px">' + R.icon('pen') + ' ویرایشِ مشخصات</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" id="logoutBtn">' + R.icon('arrow-left') + ' خروج از حساب</button>' +
+      '</div>' + need + (editingProfile ? profileFormHTML(s, 'ویرایشِ مشخصات', 'ذخیره') : '');
+  }
+
+  function regHTML() {
+    return profileFormHTML(session, 'تکمیلِ ثبت‌نام', 'ذخیره و ادامه');
   }
 
   function walletHTML() {
@@ -183,7 +234,7 @@
     var h = '';
     if (!session) {
       h += '<div class="panel-card"><h3>' + R.icon('user') + ' سفارش‌هایت را همه‌جا دنبال کن</h3>' +
-        '<p class="hint">با ورود با ایمیل، سفارش‌هایت رویِ همهٔ دستگاه‌ها یکی می‌شود. همین حالا هم بدونِ حساب، سفارش‌هایِ این گوشی را می‌بینی.</p>' +
+        '<p class="hint">با ورود با شمارهٔ موبایل یا ایمیل، سفارش‌هایت رویِ همهٔ دستگاه‌ها یکی می‌شود. همین حالا هم بدونِ حساب، سفارش‌هایِ این گوشی را می‌بینی.</p>' +
         '<button type="button" class="btn btn-ghost btn-block" data-goto-tab="profile">ورود / ساختِ حساب</button></div>';
     }
     return h + unfinishedHTML(list) + ordersHTML(list);
@@ -191,6 +242,7 @@
 
   function profileTabHTML() {
     if (!session) return loginHTML() + walletHTML();
+    if (!profileComplete(session)) return regHTML() + walletHTML();
     return profileHTML() + walletHTML();
   }
 
@@ -215,20 +267,29 @@
       var g = e.target.closest('[data-goto-tab]');
       if (g) { tab = g.getAttribute('data-goto-tab'); render(); return; }
       var lm = e.target.closest('[data-lmode]');
-      if (lm) { lmode = lm.getAttribute('data-lmode'); render(); return; }
+      if (lm) { lmode = lm.getAttribute('data-lmode'); otp = null; render(); return; }
+      if (e.target.closest('#otpSend')) { doOtpSend(); return; }
+      if (e.target.closest('#otpVerify')) { doOtpVerify(); return; }
+      if (e.target.closest('#otpResend')) { doOtpSend(true); return; }
+      if (e.target.closest('#otpChange')) { e.preventDefault(); otp = null; render(); return; }
       if (e.target.closest('#l-submit')) { doAuth(); return; }
+      if (e.target.closest('#profileSave')) { doProfileSave(); return; }
+      if (e.target.closest('#profileEdit')) { editingProfile = true; render(); return; }
+      if (e.target.closest('#profileCancel')) { editingProfile = false; render(); return; }
       if (e.target.closest('#logoutBtn')) { doLogout(); return; }
     });
-    /* Enter در فرمِ ورود = دکمه */
+    /* Enter در فرم‌ها = دکمهٔ اصلیِ همان فرم */
     box.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && e.target.closest && e.target.closest('.acc-login')) {
-        var inp = e.target.closest('input');
-        if (inp && inp.id !== 'l-submit') { e.preventDefault(); doAuth(); }
-      }
+      if (e.key !== 'Enter' || !e.target.closest || !e.target.closest('input')) return;
+      e.preventDefault();
+      if (e.target.closest('#profileForm')) { doProfileSave(); return; }
+      if (document.getElementById('l-code')) { doOtpVerify(); return; }
+      if (document.getElementById('l-phone')) { doOtpSend(); return; }
+      if (e.target.closest('.acc-login')) { doAuth(); }
     });
   }
 
-  /* ---------- ورود / ثبت‌نام ---------- */
+  /* ---------- ورود با موبایل (کدِ پیامکی) ---------- */
   function authMsg(text, ok) {
     var m = document.getElementById('l-msg');
     if (!m) return;
@@ -236,24 +297,132 @@
     m.style.display = '';
     m.style.color = ok ? 'var(--accent)' : '#e8536f';
   }
+  function profMsg(text, ok) {
+    var m = document.getElementById('p-msg');
+    if (!m) return;
+    m.textContent = text;
+    m.style.display = '';
+    m.style.color = ok ? 'var(--accent)' : '#e8536f';
+  }
 
+  function faDigits(s) {
+    return String(s || '')
+      .replace(/[۰-۹]/g, function (d) { return String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)); })
+      .replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); });
+  }
+  function normPhoneFa(s) {
+    var p = faDigits(s).replace(/[^0-9]/g, '');
+    if (p.indexOf('98') === 0 && p.length === 12) p = '0' + p.slice(2);
+    else if (p.indexOf('9') === 0 && p.length === 10) p = '0' + p;
+    return /^09[0-9]{9}$/.test(p) ? p : '';
+  }
+
+  var resendTicker = null;
+  function startResendTicker() {
+    if (resendTicker) clearInterval(resendTicker);
+    resendTicker = setInterval(function () {
+      var b = document.getElementById('otpResend');
+      if (!b || !otp) { if (resendTicker) { clearInterval(resendTicker); resendTicker = null; } return; }
+      var left = Math.ceil((otp.resendAt - Date.now()) / 1000);
+      if (left > 0) { b.disabled = true; b.textContent = 'ارسالِ دوبارهٔ کد (' + R.fa(left) + ')'; }
+      else { b.disabled = false; b.textContent = 'ارسالِ دوبارهٔ کد'; clearInterval(resendTicker); resendTicker = null; }
+    }, 1000);
+  }
+
+  function doOtpSend(resend) {
+    if (!window.NinaAPI) { authMsg('برایِ ورود اینترنت لازم است.', false); return; }
+    var phone = resend && otp ? otp.phone : normPhoneFa(get('l-phone') || '');
+    if (!resend && !phone) { authMsg('شمارهٔ موبایل را درست بنویس (مثلِ 09123456789).', false); return; }
+    authMsg('در حالِ ارسالِ کد…', true);
+    window.NinaAPI.otpRequest(phone).then(function () {
+      otp = { phone: phone, resendAt: Date.now() + 60000 };
+      render();
+      startResendTicker();
+    }).catch(function (e) {
+      authMsg(e.message || 'کد فرستاده نشد؛ دوباره تلاش کن.', false);
+    });
+  }
+
+  function doOtpVerify() {
+    if (!otp) { render(); return; }
+    var code = faDigits(get('l-code') || '').replace(/[^0-9]/g, '');
+    if (code.length !== 6) { authMsg('کدِ ۶ رقمی را وارد کن.', false); return; }
+    authMsg('در حالِ بررسیِ کد…', true);
+    window.NinaAPI.otpVerify(otp.phone, code).then(function (r) {
+      session = {
+        token: r.token, key: r.phone, phone: r.phone,
+        name: r.name || '', family: r.family || '',
+        nationalId: '', cardNumber: '', email: ''
+      };
+      otp = null; serverOrders = null;
+      tab = r.isNew || !r.profileComplete ? 'profile' : 'orders';
+      render();
+      refreshProfile().then(function () { render(); refreshServer().then(render); });
+    }).catch(function (e) {
+      authMsg(e.message || 'کد درست نیست.', false);
+    });
+  }
+
+  /* خواندنِ تازهٔ مشخصات از سرور و ماندنِ آن در نشستِ محلی */
+  function refreshProfile() {
+    if (!window.NinaAPI || !session) return Promise.resolve();
+    return window.NinaAPI.me(session.token).then(function (r) {
+      session.name = r.name || session.name || '';
+      session.family = r.family || '';
+      session.nationalId = r.nationalId || '';
+      session.cardNumber = r.cardNumber || '';
+      session.phone = r.phone || session.phone || '';
+      session.email = r.email || session.email || '';
+      saveSession(session);
+    }).catch(function () {});
+  }
+
+  /* ---------- ثبت‌نام / ویرایشِ مشخصاتِ شخصی ---------- */
+  function doProfileSave() {
+    if (!window.NinaAPI || !session) return;
+    var name = (get('p-name') || '').trim();
+    var family = (get('p-family') || '').trim();
+    var nid = faDigits(get('p-nid') || '').replace(/[^0-9]/g, '');
+    var card = faDigits(get('p-card') || '').replace(/[^0-9]/g, '');
+    var email = (get('p-email') || '').trim().toLowerCase();
+    var accept = document.getElementById('p-accept');
+    if (!name || !family) { profMsg('نام و نام خانوادگی را بنویس.', false); return; }
+    if (!/^[0-9]{10}$/.test(nid)) { profMsg('کد ملی باید ۱۰ رقم باشد.', false); return; }
+    if (card && !/^[0-9]{16}$/.test(card)) { profMsg('شمارهٔ کارت باید ۱۶ رقم باشد.', false); return; }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { profMsg('ایمیل را درست بنویس.', false); return; }
+    if (accept && !accept.checked) { profMsg('تأییدِ صحتِ اطلاعات لازم است.', false); return; }
+    profMsg('در حالِ ذخیره…', true);
+    var wasReg = !profileComplete(session);
+    window.NinaAPI.updateProfile(session.token, {
+      name: name, family: family, nationalId: nid, cardNumber: card, email: email
+    }).then(function () {
+      session.name = name; session.family = family;
+      session.nationalId = nid; session.cardNumber = card;
+      if (email) session.email = email;
+      editingProfile = false;
+      saveSession(session);
+      tab = wasReg ? 'orders' : 'profile';
+      render();
+      refreshProfile().then(render);
+    }).catch(function (e) {
+      profMsg(e.message || 'ذخیره نشد؛ دوباره تلاش کن.', false);
+    });
+  }
+
+  /* ---------- ورود با ایمیل (حساب‌هایِ قدیمی) ---------- */
   function doAuth() {
     var email = (get('l-email') || '').trim().toLowerCase();
     var pass = get('l-pass') || '';
-    var name = (get('l-name') || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { authMsg('ایمیل را درست بنویس.', false); return; }
     if (pass.length < 6) { authMsg('رمزِ عبور باید دست‌کم ۶ نویسه باشد.', false); return; }
     if (!window.NinaAPI) { authMsg('برایِ ورود اینترنت لازم است.', false); return; }
     authMsg('در حالِ …', true);
-    var call = lmode === 'register'
-      ? window.NinaAPI.register(email, pass, name)
-      : window.NinaAPI.login(email, pass);
-    call.then(function (r) {
-      saveSession({ token: r.token, email: r.email, name: r.name || '' });
+    window.NinaAPI.login(email, pass).then(function (r) {
+      session = { token: r.token, key: r.email, email: r.email, name: r.name || '', family: '', nationalId: '', cardNumber: '', phone: '' };
       serverOrders = null;
       tab = 'orders';
       render();
-      refreshServer().then(render);
+      refreshProfile().then(function () { render(); refreshServer().then(render); });
     }).catch(function (e) {
       authMsg(e.message || 'نشد؛ دوباره تلاش کن.', false);
     });
@@ -262,6 +431,9 @@
   function doLogout() {
     var tk = session && session.token;
     saveSession(null);
+    session = null;
+    otp = null;
+    editingProfile = false;
     serverOrders = null;
     tab = 'profile';
     render();
@@ -312,6 +484,10 @@
     document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = 'بانویی'; });
 
     bind();
+    /* نشستِ موجود: مشخصاتش را از سرور تازه کن (کد ملی، کارت، موبایل) */
+    if (session) {
+      refreshProfile().then(function () { render(); });
+    }
     R.fetchJSON('data/products.json').catch(function () { return []; }).then(function (ps) {
       products = ps || [];
       render();

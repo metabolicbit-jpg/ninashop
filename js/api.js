@@ -112,6 +112,17 @@
     login: function (email, password) {
       return request('POST', '/api/auth/login', { email: email, password: password });
     },
+    /* v60: ورود با موبایل — کدِ تأیید پیامکی */
+    otpRequest: function (phone) {
+      return request('POST', '/api/auth/otp/request', { phone: phone });
+    },
+    otpVerify: function (phone, code) {
+      return request('POST', '/api/auth/otp/verify', { phone: phone, code: code });
+    },
+    /* v60: ذخیرهٔ مشخصاتِ شخصی (نام، نام خانوادگی، کد ملی، کارت، ایمیل) */
+    updateProfile: function (token, p) {
+      return request('PUT', '/api/me/profile', p, token);
+    },
     logout: function (token) {
       return request('POST', '/api/auth/logout', null, token);
     },
