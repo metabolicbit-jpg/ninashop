@@ -8,7 +8,10 @@
 
 const SITE_ORIGIN = 'https://banooi.ir';        // بعد از فعال‌شدنِ دامنه
 const PAGES_ORIGIN = 'https://metabolicbit-jpg.github.io'; // تا مهاجرت، سایتِ فعلی
-const ALLOWED_ORIGINS = ['https://banooi.ir', 'https://www.banooi.ir', PAGES_ORIGIN + '/ninashop'];
+/* هدرِ Origin مرورگر هرگز مسیر ندارد؛ فقط «https://metabolicbit-jpg.github.io» است.
+   (اشتباهِ قبلی: PAGES_ORIGIN + '/ninashop' هیچ‌وقت با Origin برابر نمی‌شد و
+   پنلِ ادمین رویِ آدرسِ گیت‌هاب به خطایِ «اتصال به سرور برقرار نشد» می‌خورد.) */
+const ALLOWED_ORIGINS = ['https://banooi.ir', 'https://www.banooi.ir', PAGES_ORIGIN];
 const ORDER_TTL_HOURS = 6;
 
 /* کلیدهایِ محتوایِ منتشرشده (فاز ۲): پنل با PUT در D1 می‌نویسد، سایت از GET می‌خواند */
