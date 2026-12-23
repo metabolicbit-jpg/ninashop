@@ -205,7 +205,7 @@
               <input type="file" id="f-image" accept="image/*" multiple style="position:absolute;inset:0;opacity:0;cursor:pointer">
             </div>
             <button class="mini-btn danger" id="removeImg" style="display:none;margin-top:8px" type="button">حذفِ همهٔ عکس‌ها</button>
-            <p class="hint">عکس‌ها خودکار کوچک و فشرده می‌شوند (حداکثر ۱۴۰۰ پیکسل، بدونِ افتِ محسوسِ کیفیت) و با «انتشار» در ریپو آپلود می‌شوند. با دکمهٔ ★ هر عکس را عکسِ اصلی کن؛ با × حذفش کن.</p>
+            <p class="hint">عکس‌ها خودکار کوچک و فشرده می‌شوند (حداکثر ۱۴۰۰ پیکسل، بدونِ افتِ محسوسِ کیفیت) و در لحظهٔ «ذخیره» در ریپو آپلود می‌شوند. با دکمهٔ ★ هر عکس را عکسِ اصلی کن؛ با × حذفش کن.</p>
             <label class="bare-check"><input type="checkbox" id="f-bare"> عکسِ خالص — بدونِ قاب و رنگِ کاور</label>
           </div>
           <div class="field-row">
@@ -619,7 +619,7 @@
       <section class="admin-pane" id="pane-publish">
         <div class="panel-card">
           <h3><i data-ic="upload"></i> انتشار در گیت‌هاب</h3>
-          <p class="hint" style="margin-bottom:12px">فقط فایل‌هایی که تغییر کرده‌اند منتشر می‌شوند. تغییرها اول در همین مرورگر ذخیره می‌شوند؛ تا دکمهٔ «انتشار» را نزنی، سایتِ زنده عوض نمی‌شود.</p>
+          <p class="hint" style="margin-bottom:12px">از نسخهٔ v61 هر «ذخیره» خودکار و بلافاصله منتشر می‌شود (سایتِ زنده + گیت‌هاب) و نیازی به این دکمه نیست. این دکمه فقط برایِ بازیابیِ کارهایِ ناتمام است: مثلاً وقتی اینترنت قطع شده و چند ذخیره ناقص مانده، با یک بار زدنش همه به‌روز می‌شوند.</p>
           <div id="dirtyList" class="hint" style="margin-bottom:12px"></div>
           <button class="btn btn-primary" id="publishBtn"><i data-ic="upload"></i> انتشارِ تغییرها</button>
           <div class="msg" id="pubMsg"></div>
@@ -683,7 +683,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v59';
+      var EXPECTED = 'v61';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

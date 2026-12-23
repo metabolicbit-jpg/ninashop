@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v59';
+  window.__panelVersion = 'v61';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -645,7 +645,7 @@
       if (g.path) { galPaths.push(g.path); return; }
       /* عکسِ تازه: مسیرِ یکتا تا فایلِ قبلی بازنویسی نشود */
       var imgPath = 'assets/products/' + p.id + '-' + (i + 1) + '-' + stamp + '.jpg';
-      pendingUploads.push({ path: imgPath, base64: g.b64 });
+      pendingUploads.push({ path: imgPath, base64: g.b64, key: 'products' });
       saveUploads();
       galPaths.push(imgPath);
     });
@@ -660,7 +660,8 @@
     renderProducts(); renderAdminCatFilter();
     document.getElementById('productEditor').style.display = 'none';
     editing = null;
-    msg('pubMsg', 'محصول ذخیره شد. برای دیدن در سایت، دکمهٔ «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    generateOgs(p.id).then(function () { autoPublish('products', 'محصول «' + p.name + '»'); });
   }
 
   /* ---------- ویرایشِ نظر ---------- */
@@ -685,7 +686,8 @@
     renderTestimonials();
     document.getElementById('testimonialEditor').style.display = 'none';
     editingT = null;
-    msg('pubMsg', 'نظر ذخیره شد.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('testimonials', 'نظرِ مشتری');
   }
 
   /* ---------- وبلاگ ---------- */
@@ -737,7 +739,8 @@
     renderPosts();
     document.getElementById('postEditor').style.display = 'none';
     editingP = null;
-    msg('pubMsg', 'مقاله ذخیره شد.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    generateOgs().then(function () { autoPublish('posts', 'پست «' + p.title + '»'); });
   }
 
   /* ---------- پرسش‌هایِ پرتکرار ---------- */
@@ -777,7 +780,8 @@
     renderFaq();
     document.getElementById('faqEditor').style.display = 'none';
     editingQ = null;
-    msg('pubMsg', 'پرسش ذخیره شد.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('faq', 'پرسشِ متداول');
   }
 
   /* ---------- دسته‌ها ---------- */
@@ -826,7 +830,7 @@
     if (catImgRemoved) { c.image = ''; c.imgVer = ''; }
     if (pendingCatImg) {
       var path = 'assets/cats/cat-' + (editingC.idx === null ? data.categories.length : editingC.idx) + '.png';
-      pendingUploads.push({ path: path, base64: pendingCatImg });
+      pendingUploads.push({ path: path, base64: pendingCatImg, key: 'categories' });
       saveUploads();
       c.image = path; c.imgVer = Date.now();
     }
@@ -837,7 +841,8 @@
     renderCategories();
     document.getElementById('catEditor').style.display = 'none';
     editingC = null;
-    msg('pubMsg', 'دسته ذخیره شد.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('categories', 'دستهٔ «' + c.name + '»');
   }
 
   /* ---------- سایت و کانال‌ها ---------- */
@@ -933,7 +938,7 @@
       if (bannerImgRemoved[i]) { b.image = ''; b.imgVer = ''; }
       if (pendingBannerImg[i]) {
         var path = 'assets/banners/banner-' + n + '.png';
-        pendingUploads.push({ path: path, base64: pendingBannerImg[i] });
+        pendingUploads.push({ path: path, base64: pendingBannerImg[i], key: 'site' });
         saveUploads();
         b.image = path; b.imgVer = Date.now();
       }
@@ -941,7 +946,8 @@
     }
     data.site.banners = arr;
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'بنرها ذخیره شد. برای دیدن در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'بنرها');
   }
   function saveSite() {
     data.site.name = get('s-name') || 'بانویی';
@@ -953,7 +959,8 @@
     data.site.shipping = get('s-shipping');
     data.site.guarantee = get('s-guarantee');
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'هویتِ سایت ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'هویتِ سایت');
   }
   function saveChannels() {
     data.site.channels = {
@@ -963,7 +970,8 @@
       phone: get('s-phone')
     };
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'کانال‌ها ذخیره شدند. برای اعمال در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'کانال‌ها');
   }
 
   /* ---------- پرداختِ کارت به کارت (تنظیمات) ---------- */
@@ -986,7 +994,8 @@
       note: get('p-note')
     };
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'تنظیماتِ پرداخت ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'تنظیماتِ پرداخت');
   }
 
   /* ---------- هزینهٔ پست بر اساسِ استان/شهر (v41) ----------
@@ -1035,7 +1044,8 @@
       if (i) r.byProvince[p] = Math.max(0, Number(R.normDigits(i.value)) || 0);
     });
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'نرخ‌هایِ پست ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'نرخ‌هایِ پست');
   }
 
   /* ---------- v44 — نرخِ زندهٔ پست (پستکس) ----------
@@ -1081,7 +1091,8 @@
       surchargeMetro: !!(m && m.checked)
     };
     saveLocal(); markDirty('site'); siteDirty = false;
-    msg('pubMsg', 'تنظیماتِ هزینهٔ ارسال ذخیره شد. برای اعمال در سایت، «انتشار» را بزن.', true);
+    msg('pubMsg', 'ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+    autoPublish('site', 'تنظیماتِ هزینهٔ ارسال');
   }
 
   function testPostex() {
@@ -1274,6 +1285,20 @@
           nowPaid.forEach(function (c) { if (prev.indexOf(c) === -1) notifyPaid(c); });
         }
         try { sessionStorage.setItem('nina_seen_paid', JSON.stringify(nowPaid)); } catch (e) {}
+      } catch (e) {}
+      /* v61 — سفارشِ تازه، همان لحظه در گوشیِ مدیر: همگام‌سازیِ خودکارِ
+         هر ۱۲ ثانیه هر سفارشِ تازه را با یک اعلانِ کوچک نشان می‌دهد؛
+         دیگر لازم نیست دکمه را بزنی. */
+      try {
+        var prevCodes = null;
+        try { prevCodes = JSON.parse(sessionStorage.getItem('nina_seen_orders') || 'null'); } catch (e) {}
+        var allCodes = remote.map(function (o) { return o.code; });
+        if (prevCodes && prevCodes.length) {
+          var fresh = allCodes.filter(function (c) { return prevCodes.indexOf(c) === -1; });
+          if (fresh.length === 1) toast('🛎 سفارشِ تازه: ' + fresh[0], true);
+          else if (fresh.length > 1) toast('🛎 ' + R.fa(fresh.length) + ' سفارشِ تازه رسید', true);
+        }
+        try { sessionStorage.setItem('nina_seen_orders', JSON.stringify(allCodes)); } catch (e) {}
       } catch (e) {}
       saveLocal(); renderOrders();
       say(R.fa(remote.length) + ' سفارش از سرور خوانده و هم‌گام شد.', true);
@@ -1893,8 +1918,9 @@
     });
   }
 
-  function generateOgs() {
+  function generateOgs(onlyPid) {
     var list = (data.products || []).filter(function (p) { return p.image && p.status !== 'hidden'; });
+    if (onlyPid) list = list.filter(function (p) { return p.id === onlyPid; });
     if (!list.length || !document.fonts) return Promise.resolve();
     return Promise.all([
       document.fonts.load('700 56px Vazirmatn'),
@@ -1907,7 +1933,7 @@
             var path = 'assets/og/' + p.id + '.jpg';
             var ex = pendingUploads.filter(function (u) { return u.path === path; })[0];
             if (ex) ex.base64 = b64;
-            else pendingUploads.push({ path: path, base64: b64 });
+            else pendingUploads.push({ path: path, base64: b64, key: 'products' });
             saveUploads();
           });
         });
@@ -1984,6 +2010,86 @@
     box.className = 'pub-result ' + (ok ? 'ok' : 'err');
     box.style.display = '';
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  /* ---------- v61 — ذخیره = انتشار ----------
+     از این نسخه، هر «ذخیره» در پنل بلافاصله به D1 (سایتِ زنده) و
+     گیت‌هاب (بک‌آپ) می‌رود و دیگر نیازی به دکمهٔ «انتشار» نیست.
+     «انتشار» فقط برایِ بازیابیِ کارهایِ ناتمام می‌ماند (مثلاً وقتی
+     اینترنت قطع شده و چند ذخیره ناقص مانده). عکس‌ها هم در همان
+     لحظهٔ ذخیره آپلود می‌شوند؛ دیگر صفِ در انتظارِ انتشار معنا
+     ندارد و باگِ «شکستنِ عکس» از ریشه حذف می‌شود. */
+
+  var toastT = null;
+  function toast(text, ok) {
+    var t = document.getElementById('ninaToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'ninaToast';
+      t.style.cssText = 'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:9999;max-width:92%;padding:10px 16px;border-radius:12px;font-size:14px;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);text-align:center;';
+      document.body.appendChild(t);
+    }
+    t.style.background = ok ? '#2e9e6b' : '#e8536f';
+    t.textContent = text;
+    t.style.display = '';
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { t.style.display = 'none'; }, 3500);
+  }
+
+  /* انتشارِ فقط یک کلیدِ محتوا: D1 + گیت‌هاب + عکس‌هایِ همان کلید +
+     sitemap (برایِ products/posts/site). برمی‌گرداند: آرایهٔ خطاها؛
+     خالی یعنی کامل شد. */
+  function publishKey(key) {
+    var path = FILES[key];
+    if (!path || data[key] == null) return Promise.resolve(['داده‌ای برایِ انتشار نیست']);
+    var errs = [];
+    var sitemapToo = (key === 'products' || key === 'posts' || key === 'site');
+    if (sitemapToo) data.sitemap = buildSitemap();
+    var uploads = pendingUploads.filter(function (u) { return u.key === key; });
+    var tk = localStorage.getItem('nina_v1_admin_token');
+    var d1p = (window.NinaAPI && tk)
+      ? withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, data[key]); })
+        .then(function () { return null; }, function (e) { return key + ' ← D1: ' + ((e && e.message) || 'خطا'); })
+      : Promise.resolve(window.NinaAPI ? key + ' ← D1: توکنِ مدیر تنظیم نشده' : null);
+    var ghp = withRetry(function () { return putFile(path, JSON.stringify(data[key], null, 2) + '\n'); })
+      .then(function () { return null; }, function (e) { return key + ' ← گیت‌هاب: ' + ghErrText(e); });
+    return Promise.all([d1p, ghp]).then(function (r) {
+      if (!r[0] && !r[1]) { delete dirty[path]; delete d1only[path]; saveD1only(); }
+      else if (!r[0]) { d1only[path] = true; dirty[path] = Date.now(); saveD1only(); saveDirty(); errs.push(r[1]); }
+      else errs.push(r[0]);
+      return runSeq(uploads, function (u) {
+        return withRetry(function () { return putFileB64(u.path, u.base64); })
+          .then(function () {
+            var i = pendingUploads.indexOf(u);
+            if (i > -1) pendingUploads.splice(i, 1);
+            saveUploads();
+          })
+          .catch(function (e) { errs.push(u.path + ' ← ' + ghErrText(e)); });
+      });
+    }).then(function () {
+      if (sitemapToo && data.sitemap) {
+        return withRetry(function () { return putFile(FILES.sitemap, String(data.sitemap)); })
+          .catch(function () { /* sitemap خطایش کشنده نیست */ });
+      }
+    }).then(function () { return errs; });
+  }
+
+  /* صفِ انتشارهایِ خودکار: ذخیره‌هایِ پشت‌سرهم صف می‌شوند و تداخل نمی‌کنند */
+  var pubChain = Promise.resolve();
+  function autoPublish(key, label) {
+    pubChain = pubChain.then(function () {
+      return publishKey(key).then(function (errs) {
+        errs = errs || [];
+        saveLocal(); saveDirty(); renderDirty();
+        if (!errs.length) {
+          toast('✓ ' + label + ' ذخیره و همین حالا در سایت منتشر شد', true);
+          addLog(true, label + ' ذخیره و خودکار منتشر شد (D1 + گیت‌هاب)');
+        } else {
+          toast('⚠️ ' + label + ' ذخیره شد؛ انتشارِ کامل نشد', false);
+          addLog(false, label + ' ذخیره شد؛ انتشارِ خودکار ناقص ماند', errs);
+        }
+      });
+    }).catch(function () {});
   }
 
   function addLog(ok, summary, errors) {
@@ -2702,7 +2808,7 @@
        هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود یا پنجره فوکوس می‌گیرد.
        v40 — محتوا هم مثلِ سفارش‌ها همگام می‌شود: قبلاً فقط یک بار در ابتدا
        می‌آمد و پنلی که باز مانده بود، تغییرِ همکار را هرگز نمی‌دید. */
-    setInterval(function () { syncOrders(true); syncContent(); }, 30000);
+    setInterval(function () { syncOrders(true); syncContent(); }, 12000);
     function liveSync() { syncOrders(true); syncContent(); }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) liveSync();
