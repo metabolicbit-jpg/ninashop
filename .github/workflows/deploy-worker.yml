@@ -1,6 +1,9 @@
 name: Deploy Worker
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['worker/**']
 jobs:
   deploy:
     runs-on: ubuntu-latest
