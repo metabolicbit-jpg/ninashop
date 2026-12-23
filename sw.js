@@ -11,7 +11,7 @@
    - اگر شبکه دیر جواب داد، اول همان صفحه از کش پیدا می‌شود
      (حتی بدونِ پارامترِ آدرس)؛ صفحهٔ اصلی فقط آخرین پناه است
    ============================================================ */
-var CACHE = 'nina_v61'; /* v61: پنلِ ادمین «ذخیره = انتشار» شد — هر ذخیره بلافاصله به سایتِ زنده (D1) و گیت‌هاب می‌رود، عکس‌ها در لحظهٔ ذخیره آپلود می‌شوند و دیگر باگِ شکستنِ عکس ممکن نیست؛ همگام‌سازیِ سفارش‌ها هر ۱۲ ثانیه خودکار است و سفارشِ تازه با اعلانِ کوچک نشان داده می‌شود. admin/admin.js و admin/index.html و sw.js عوض شده‌اند؛ کش‌هایِ کهنه در activate پاک می‌شوند. */
+var CACHE = 'nina_v62'; /* v62: پنلِ ادمین خودترمیم شد — هر ذخیره‌ای که به D1 یا گیت‌هاب نرسیده باشد هر ۱۲ ثانیه خودکار دوباره تلاش می‌شود و هیچ ذخیره‌ای گم نمی‌شود؛ پیامِ نتیجهٔ ذخیره حالا دقیق می‌گوید کدام مسیر رفت و کدام نرفت؛ محتوایِ API در سایت از «اول حافظه» به «اول شبکه» تغییر کرد تا بازدیدکننده محتوایِ کهنه نبیند. admin/admin.js و admin/index.html و sw.js عوض شده‌اند؛ کش‌هایِ کهنه در activate پاک می‌شوند. */
 var CORE = [
   './',
   'index.html',
@@ -200,25 +200,25 @@ self.addEventListener('fetch', function (e) {
      مهلت می‌گرفت و Response.error برمی‌گشت — کروم net::ERR_FAILED نشان می‌داد */
   if (url.pathname.indexOf('/api/') === 0) return;
 
-  /* استثنایِ v30: محتوایِ عمومیِ API (GET /api/content/* رویِ api.banooi.ir)
-     با «اول حافظه، به‌روزرسانی در پس‌زمینه» — تنها استثنایِ مجازِ API.
-     فقط GETِ فقطخواندنیِ content؛ بقیهٔ API (سفارش، ورود، ادمین) مستقیم رد می‌شود. */
+  /* استثنایِ v62: محتوایِ عمومیِ API (GET /api/content/* رویِ api.banooi.ir)
+     با «اول شبکه، حافظه فقط وقتی شبکه نیست» — v62: قبلاً «اول حافظه» بود و
+     بازدیدکننده تا یک رفرشِ اضافه، محتوایِ کهنه می‌دید و مدیر فکر می‌کرد
+     ذخیره نرفته. حالا نسخهٔ تازه همان اول می‌آید؛ حافظهٔ گوشی فقط وقتی
+     شبکه قطع است جواب می‌دهد. فقط GETِ فقطخواندنیِ content؛ بقیهٔ API
+     (سفارش، ورود، ادمین) مستقیم رد می‌شود. */
   if (url.hostname === 'api.banooi.ir' && url.pathname.indexOf('/api/content/') === 0) {
     e.respondWith(
-      caches.match(req).then(function (hit) {
-        var net = fetch(req).then(function (res) {
-          if (res && res.ok) {
-            var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(req, copy); });
-          }
+      fetchT(req, 5000).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put(req, copy); });
           return res;
-        }).catch(function () { return null; });
-        if (hit) {
-          e.waitUntil(net);          /* نسخهٔ تازه در پس‌زمینه ذخیره می‌شود */
-          return hit;                /* جوابِ فوری از حافظهٔ گوشی */
         }
-        /* کش خالی: مثلِ قبل، درخواستِ واقعیِ شبکه — بدونِ مهلت و خطایِ جعلی */
-        return net.then(function (res) { return res || Response.error(); });
+        /* سرور جوابِ خطا داد: حافظه اگر هست، بهتر از هیچ است */
+        return caches.match(req).then(function (hit) { return hit || res || Response.error(); });
+      }).catch(function () {
+        /* شبکه نبود: حافظهٔ گوشی */
+        return caches.match(req).then(function (hit) { return hit || Response.error(); });
       })
     );
     return;

@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v61';
+  window.__panelVersion = 'v62';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -2037,59 +2037,105 @@
   }
 
   /* انتشارِ فقط یک کلیدِ محتوا: D1 + گیت‌هاب + عکس‌هایِ همان کلید +
-     sitemap (برایِ products/posts/site). برمی‌گرداند: آرایهٔ خطاها؛
-     خالی یعنی کامل شد. */
+     sitemap (برایِ products/posts/site). برمی‌گرداند: {d1, gh} —
+     d1 خطایِ مسیرِ سایتِ زنده (یا null)، gh آرایهٔ خطاهایِ بک‌آپ. */
   function publishKey(key) {
     var path = FILES[key];
-    if (!path || data[key] == null) return Promise.resolve(['داده‌ای برایِ انتشار نیست']);
-    var errs = [];
+    if (!path || data[key] == null) return Promise.resolve({ d1: 'داده‌ای برایِ انتشار نیست', gh: [] });
+    var ghErrs = [];
+    var d1Err = null;
     var sitemapToo = (key === 'products' || key === 'posts' || key === 'site');
     if (sitemapToo) data.sitemap = buildSitemap();
     var uploads = pendingUploads.filter(function (u) { return u.key === key; });
     var tk = localStorage.getItem('nina_v1_admin_token');
     var d1p = (window.NinaAPI && tk)
-      ? withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, data[key]); })
-        .then(function () { return null; }, function (e) { return key + ' ← D1: ' + ((e && e.message) || 'خطا'); })
-      : Promise.resolve(window.NinaAPI ? key + ' ← D1: توکنِ مدیر تنظیم نشده' : null);
-    var ghp = withRetry(function () { return putFile(path, JSON.stringify(data[key], null, 2) + '\n'); })
-      .then(function () { return null; }, function (e) { return key + ' ← گیت‌هاب: ' + ghErrText(e); });
+      ? withRetry(function () { return window.NinaAPI.adminPutContent(tk, key, data[key]); }, 4)
+        .then(function () { return null; }, function (e) { return ((e && e.message) || 'خطا'); })
+      : Promise.resolve(window.NinaAPI ? 'توکنِ مدیر تنظیم نشده' : null);
+    var ghp = withRetry(function () { return putFile(path, JSON.stringify(data[key], null, 2) + '\n'); }, 3)
+      .then(function () { return null; }, function (e) { return ghErrText(e); });
     return Promise.all([d1p, ghp]).then(function (r) {
+      d1Err = r[0];
       if (!r[0] && !r[1]) { delete dirty[path]; delete d1only[path]; saveD1only(); }
-      else if (!r[0]) { d1only[path] = true; dirty[path] = Date.now(); saveD1only(); saveDirty(); errs.push(r[1]); }
-      else errs.push(r[0]);
+      else if (!r[0]) { d1only[path] = true; dirty[path] = Date.now(); saveD1only(); saveDirty(); ghErrs.push(key + ' ← گیت‌هاب: ' + r[1]); }
       return runSeq(uploads, function (u) {
-        return withRetry(function () { return putFileB64(u.path, u.base64); })
+        return withRetry(function () { return putFileB64(u.path, u.base64); }, 3)
           .then(function () {
             var i = pendingUploads.indexOf(u);
             if (i > -1) pendingUploads.splice(i, 1);
             saveUploads();
           })
-          .catch(function (e) { errs.push(u.path + ' ← ' + ghErrText(e)); });
+          .catch(function (e) { ghErrs.push(u.path + ' ← ' + ghErrText(e)); });
       });
     }).then(function () {
       if (sitemapToo && data.sitemap) {
-        return withRetry(function () { return putFile(FILES.sitemap, String(data.sitemap)); })
+        return withRetry(function () { return putFile(FILES.sitemap, String(data.sitemap)); }, 2)
           .catch(function () { /* sitemap خطایش کشنده نیست */ });
       }
-    }).then(function () { return errs; });
+    }).then(function () { return { d1: d1Err, gh: ghErrs }; });
   }
 
   /* صفِ انتشارهایِ خودکار: ذخیره‌هایِ پشت‌سرهم صف می‌شوند و تداخل نمی‌کنند */
   var pubChain = Promise.resolve();
   function autoPublish(key, label) {
     pubChain = pubChain.then(function () {
-      return publishKey(key).then(function (errs) {
-        errs = errs || [];
+      return publishKey(key).then(function (r) {
         saveLocal(); saveDirty(); renderDirty();
-        if (!errs.length) {
+        if (r.d1 == null && !r.gh.length) {
           toast('✓ ' + label + ' ذخیره و همین حالا در سایت منتشر شد', true);
           addLog(true, label + ' ذخیره و خودکار منتشر شد (D1 + گیت‌هاب)');
+        } else if (r.d1 == null) {
+          /* سایتِ زنده به‌روز است؛ فقط بک‌آپِ گیت‌هاب مانده — خودکار جبران می‌شود */
+          toast('✓ ' + label + ' در سایت منتشر شد؛ بک‌آپِ گیت‌هاب خودکار می‌رود', true);
+          addLog(false, label + ': در D1 (سایتِ زنده) رفت، بک‌آپِ گیت‌هاب نرفت', r.gh);
         } else {
-          toast('⚠️ ' + label + ' ذخیره شد؛ انتشارِ کامل نشد', false);
-          addLog(false, label + ' ذخیره شد؛ انتشارِ خودکار ناقص ماند', errs);
+          toast('⚠️ ' + label + ' ذخیره شد؛ هنوز به سایت نرفته — خودکار تلاش می‌شود', false);
+          addLog(false, label + ' ذخیره شد؛ مسیرِ سایتِ زنده (D1) خطا خورد', [r.d1].concat(r.gh));
         }
       });
     }).catch(function () {});
+  }
+
+  /* ---------- v62 — خودترمیمی: هیچ ذخیره‌ای گم نمی‌شود ----------
+     هر کلیدِ محتوایی که منتشرنشده مانده (یا عکسِ درصفِ مانده دارد)،
+     هر ۱۲ ثانیه — و هر بار که پنل دوباره دیده شود — خودکار دوباره
+     تلاش می‌شود، تا وقتی که برود. این یعنی: حتی اگر اینترنت وسطِ
+     ذخیره قطع شود یا پنل بسته شود، تغییرِ شما با بازگشتنِ اینترنت
+     خودش را به سایت و گیت‌هاب می‌رساند. هیچ دکمه‌ای لازم نیست. */
+  var healBusy = false;
+  function editorOpenNow() {
+    return ['productEditor', 'postEditor', 'faqEditor', 'catEditor', 'testimonialEditor'].some(function (id) {
+      var el = document.getElementById(id);
+      return el && el.style.display !== 'none';
+    });
+  }
+  function autoHeal() {
+    if (healBusy || editorOpenNow()) return;
+    var keys = {};
+    Object.keys(dirty).forEach(function (p) {
+      var k = Object.keys(FILES).filter(function (x) { return FILES[x] === p; })[0];
+      if (CONTENT_KEYS.indexOf(k) > -1) keys[k] = true;
+    });
+    pendingUploads.forEach(function (u) {
+      if (u.key && CONTENT_KEYS.indexOf(u.key) > -1) keys[u.key] = true;
+    });
+    var list = Object.keys(keys);
+    if (!list.length) return;
+    healBusy = true;
+    var chain = Promise.resolve();
+    list.forEach(function (k) { chain = chain.then(function () { return publishKey(k); }); });
+    chain.then(function () {
+      healBusy = false;
+      var still = Object.keys(dirty).filter(function (p) {
+        var k = Object.keys(FILES).filter(function (x) { return FILES[x] === p; })[0];
+        return CONTENT_KEYS.indexOf(k) > -1;
+      });
+      if (!still.length && !pendingUploads.length) {
+        toast('✓ همهٔ تغییراتِ عقب‌افتاده منتشر شد', true);
+        addLog(true, 'خودترمیمی: تغییراتِ ناتمامِ قبلی کامل منتشر شد');
+      }
+      saveLocal(); saveDirty(); renderDirty();
+    }).catch(function () { healBusy = false; });
   }
 
   function addLog(ok, summary, errors) {
@@ -2808,8 +2854,8 @@
        هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود یا پنجره فوکوس می‌گیرد.
        v40 — محتوا هم مثلِ سفارش‌ها همگام می‌شود: قبلاً فقط یک بار در ابتدا
        می‌آمد و پنلی که باز مانده بود، تغییرِ همکار را هرگز نمی‌دید. */
-    setInterval(function () { syncOrders(true); syncContent(); }, 12000);
-    function liveSync() { syncOrders(true); syncContent(); }
+    setInterval(function () { autoHeal(); syncOrders(true); syncContent(); }, 12000);
+    function liveSync() { autoHeal(); syncOrders(true); syncContent(); }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) liveSync();
     });

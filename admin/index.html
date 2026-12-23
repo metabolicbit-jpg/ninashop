@@ -619,7 +619,7 @@
       <section class="admin-pane" id="pane-publish">
         <div class="panel-card">
           <h3><i data-ic="upload"></i> انتشار در گیت‌هاب</h3>
-          <p class="hint" style="margin-bottom:12px">از نسخهٔ v61 هر «ذخیره» خودکار و بلافاصله منتشر می‌شود (سایتِ زنده + گیت‌هاب) و نیازی به این دکمه نیست. این دکمه فقط برایِ بازیابیِ کارهایِ ناتمام است: مثلاً وقتی اینترنت قطع شده و چند ذخیره ناقص مانده، با یک بار زدنش همه به‌روز می‌شوند.</p>
+          <p class="hint" style="margin-bottom:12px">از نسخهٔ v61 هر «ذخیره» خودکار و بلافاصله منتشر می‌شود (سایتِ زنده + گیت‌هاب) و از v62 پنل خودترمیم است: هر ذخیره‌ای که به هر دلیل ناتمام مانده باشد، هر ۱۲ ثانیه خودکار دوباره تلاش می‌شود تا برود؛ هیچ ذخیره‌ای گم نمی‌شود. این دکمه فقط برایِ انتشارِ فوریِ دستیِ همهٔ ناتمام‌هاست.</p>
           <div id="dirtyList" class="hint" style="margin-bottom:12px"></div>
           <button class="btn btn-primary" id="publishBtn"><i data-ic="upload"></i> انتشارِ تغییرها</button>
           <div class="msg" id="pubMsg"></div>
@@ -683,7 +683,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v61';
+      var EXPECTED = 'v62';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;
