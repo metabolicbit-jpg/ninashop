@@ -469,7 +469,10 @@ async function ensureOtpSchema(env) {
     'ALTER TABLE users ADD COLUMN phone TEXT',
     'ALTER TABLE users ADD COLUMN family TEXT DEFAULT \'\'',
     'ALTER TABLE users ADD COLUMN national_id TEXT DEFAULT \'\'',
-    'ALTER TABLE users ADD COLUMN card_number TEXT DEFAULT \'\''
+    'ALTER TABLE users ADD COLUMN card_number TEXT DEFAULT \'\'',
+    /* v63 — بایگانیِ سفارش: پرچمی رویِ خودِ سفارش در D1 تا همهٔ
+       مدیرها همان بایگانی را ببینند */
+    'ALTER TABLE orders ADD COLUMN archived INTEGER DEFAULT 0'
   ];
   for (const sql of stmts) {
     try { await env.DB.prepare(sql).run(); } catch (e) { /* ستون از قبل هست */ }
@@ -1080,6 +1083,8 @@ export default {
       const isAdmin = auth === 'Bearer ' + env.ADMIN_TOKEN;
       if (path.startsWith('/api/admin/')) {
         if (!isAdmin) return json({ error: 'دسترسی نداری' }, 401, origin);
+        /* v63 — ستونِ بایگانی و بقیهٔ ستون‌هایِ تازه، یک‌بار خودکار ساخته می‌شوند */
+        await ensureOtpSchema(env);
 
         /* ---------- محتوا (فاز ۲): نوشتنِ پنل در D1 ---------- */
         if (path === '/api/admin/content' && request.method === 'GET') {
@@ -1237,6 +1242,7 @@ export default {
               note: o.note, tracking: o.tracking, stockDone: !!o.stock_done,
               receiptText: o.receipt_text || '', receiptImg: o.receipt_img || '',
               paidVia: o.paid_via || '', paidAt: o.paid_at || 0,
+              archived: !!o.archived,
               created: o.created_at, expiresAt: o.expires_at, updated: o.updated_at
             };
           });
@@ -1285,7 +1291,9 @@ export default {
           const status = body.status || o.status;
           const note = body.note !== undefined ? String(body.note) : undefined;
           const tracking = body.tracking !== undefined ? String(body.tracking) : undefined;
+          const archived = body.archived !== undefined ? (body.archived ? 1 : 0) : undefined;
           const sets = ['status=?2', 'updated_at=?3'], vals = [status, Date.now()];
+          if (archived !== undefined) { sets.push('archived=?' + (vals.length + 2)); vals.push(archived); }
           /* تأییدِ دستیِ پرداخت هم باید تاریخِ پرداخت بنویسد؛ وگرنه endpointِ
              حسابداری (که بر اساسِ paid_at می‌خواند) سفارش را هرگز نمی‌بیند —
              باگِ تبِ خالیِ حسابداری همین بود */

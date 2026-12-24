@@ -84,6 +84,54 @@
   }
 
   /* ---------- نمایِ سفارشِ فعال ---------- */
+  /* v63 — سفارشِ محلی: وضعیتِ رساندنش به فروشگاه، همیشه رویِ صفحه */
+  var regTimer = null;
+  function ensureRegistered(o) {
+    if (!o || !o.local || !window.NinaAPI || !window.NinaAPI.registerLocal) { renderOrder(o); return; }
+    function attempt() {
+      if (!o.local) { stopReg(); return; }
+      window.NinaAPI.registerLocal(o).then(function (res) {
+        o.local = false; o.remote = true;
+        if (res && res.pricing) o.pricing = res.pricing;
+        if (res && res.expiresAt) o.expiresAt = Number(res.expiresAt);
+        Pay.putMyOrder(o);
+        try { sessionStorage.setItem('nina_reg_ok', o.code); } catch (e) {}
+        stopReg();
+        renderOrder(o);
+      }).catch(function () { /* تایمر ادامه می‌دهد؛ شبکه که آمد، می‌رود */ });
+    }
+    attempt();
+    if (regTimer) clearInterval(regTimer);
+    regTimer = setInterval(attempt, 15000);
+    window.addEventListener('online', attempt);
+    window.addEventListener('focus', attempt);
+  }
+  function stopReg() {
+    if (regTimer) { clearInterval(regTimer); regTimer = null; }
+  }
+  function paintRegBanner(o) {
+    var old = document.getElementById('regBanner');
+    if (old) old.remove();
+    if (!o || o.local === undefined) return;
+    var box = document.getElementById('payBox');
+    if (!box) return;
+    var d = document.createElement('div');
+    d.id = 'regBanner';
+    d.style.cssText = 'border-radius:14px;padding:12px 14px;margin:0 0 12px 0;font-size:14px;line-height:1.9;';
+    var justOk = false;
+    try { justOk = sessionStorage.getItem('nina_reg_ok') === o.code; if (justOk) sessionStorage.removeItem('nina_reg_ok'); } catch (e) {}
+    if (o.local) {
+      d.style.background = '#fff7e8';
+      d.style.border = '1px solid #ecd9a8';
+      d.innerHTML = '<b>⏳ در حالِ رساندنِ سفارش به فروشگاه…</b>' +
+        '<p class="hint">این سفارش هنگامِ قطعیِ اینترنت در گوشیِ تو ذخیره شده و همین‌طور که این صفحه باز است، خودکار هر ۱۵ ثانیه برایِ فروشگاه ارسال می‌شود؛ نیازی به کاری نیست. وقتی رسید، همین کادر سبزِ تأیید می‌شود.</p>';
+    } else if (justOk) {
+      d.style.background = '#eef9f1';
+      d.style.border = '1px solid #bfe3cc';
+      d.innerHTML = '<b>✓ سفارش به فروشگاه رسید.</b><p class="hint">از این لحظه فروشنده سفارشِ تو را می‌بیند و وضعیتش را همین‌جا خبر می‌دهد.</p>';
+    } else return;
+    box.prepend(d);
+  }
   function renderOrder(o) {
     var box = document.getElementById('payBox');
     var cfg = payCfg();
@@ -104,6 +152,7 @@
         o.status = 'expired'; Pay.putMyOrder(o); renderOrder(o); return;
       }
       paintOrder(o, cfg);
+      paintRegBanner(o);
     });
   }
 
@@ -388,18 +437,10 @@
               '<p class="hint">سفارش‌ها فقط در گوشیِ خودت ذخیره می‌شوند؛ اگر همین‌جا سفارش دادی، از فهرستِ پایین انتخاب کن.</p></div>' +
               myOrdersHTML('');
           } else if (o.local && window.NinaAPI && window.NinaAPI.registerLocal) {
-            /* v47 — سفارشِ محلی (ساخته‌شده در قطعیِ شبکه): همین حالا که
-               صفحه باز است و شبکه احتمالاً وصل است، آن را با همان کد رویِ
-               سرور ثبت کن تا در پنلِ فروشگاه دیده شود. اگر مبلغِ سرور با
-               مبلغِ دیده‌شده فرق کرد (قیمتِ کالا عوض شده باشد)، مبلغِ تازه
-               جایگزین می‌شود. */
-            window.NinaAPI.registerLocal(o).then(function (res) {
-              o.local = false; o.remote = true;
-              if (res && res.pricing) o.pricing = res.pricing;
-              if (res && res.expiresAt) o.expiresAt = Number(res.expiresAt);
-              Pay.putMyOrder(o);
-              renderOrder(o);
-            }).catch(function () { renderOrder(o); });
+            /* v63 — سفارشِ محلی هرگز گم نمی‌شود: تا وقتی سرور آن را
+               نپذیرفته، هر ۱۵ ثانیه و هر بار که شبکه یا صفحه دوباره
+               وصل شود خودکار تلاش می‌شود و وضعیتش رویِ صفحه دیده است. */
+            ensureRegistered(o);
           } else renderOrder(o);
         } else renderList();
         R.paintIcons();

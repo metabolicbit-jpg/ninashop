@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v62';
+  window.__panelVersion = 'v63';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1259,6 +1259,7 @@
         o.updated = r.updated || o.updated; o.stockDone = r.stockDone || o.stockDone;
         o.receiptText = r.receiptText || ''; o.receiptImg = r.receiptImg || '';
         o.paidVia = r.paidVia || ''; o.paidAt = r.paidAt || 0;
+        o.archived = r.archived || o.archived || false;
         if (r.buyer && (r.buyer.name || r.buyer.phone) && !pii[o.code]) {
           pii[o.code] = { buyer: r.buyer, registered: Date.now(), fromServer: true };
         }
@@ -1273,6 +1274,21 @@
         data.orders.push(r);
       });
       piiSave(pii);
+      /* v63 — سفارش‌هایِ ردشده یا منقضیِ قدیمی (بیش از ۳۰ روز) خودکار
+         بایگانی می‌شوند تا لیستِ فعال تمیز بماند؛ یک‌بار به سرور هم می‌رود. */
+      try {
+        var cutoff = Date.now() - 30 * 86400000;
+        var tk2 = adminToken();
+        (data.orders || []).forEach(function (o) {
+          if (!o.archived && (o.status === 'rejected' || o.status === 'expired') &&
+              (o.updated || o.created || 0) < cutoff) {
+            o.archived = true;
+            if (window.NinaAPI && tk2) {
+              window.NinaAPI.adminPatch(tk2, o.code, { archived: 1 }).catch(function () {});
+            }
+          }
+        });
+      } catch (e) {}
       /* نوتیفیکیشنِ تأییدِ پرداخت: سفارش‌هایی که از دفعهٔ قبل تازه paid شده‌اند */
       try {
         if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
@@ -1718,6 +1734,11 @@
     o.note = note ? note.value.trim() : o.note;
     o.tracking = tk ? tk.value.trim() : (o.tracking || '');
     o.updated = Date.now();
+    /* v63 — سفارشی که به «ارسال شد» رسید، همهٔ مراحلش تمام است؛ خودکار
+       بایگانی می‌شود تا صفحهٔ سفارش‌ها شلوغ نماند. در تبِ بایگانی با
+       جستجو پیدا می‌شود و «بازگردانی» دارد. */
+    var autoArch = false;
+    if (st === 'shipped' && !o.archived) { o.archived = true; autoArch = true; }
 
     /* کسرِ موجودی: فقط یک‌بار، در گذرِ سفارش به «تأیید شد» یا «ارسال شد» */
     if ((st === 'paid' || st === 'shipped') && !o.stockDone) {
@@ -1739,22 +1760,81 @@
     if (window.NinaAPI) {
       var tk = adminToken();
       if (tk) {
-        window.NinaAPI.adminPatch(tk, code, { status: st, note: o.note, tracking: o.tracking })
+        window.NinaAPI.adminPatch(tk, code, { status: st, note: o.note, tracking: o.tracking, archived: o.archived ? 1 : 0 })
           .catch(function () {
             msg('pubMsg', 'وضعیت رویِ سرور ذخیره نشد؛ بعداً «هم‌گام‌سازی با سرور» را بزن.', false);
           });
       }
     }
-    msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '». مشتری همان را در صفحهٔ پرداخت می‌بیند (منبعِ حقیقت D1 است).', true);
+    msg('pubMsg', 'وضعیتِ ' + R.fa(code) + ' شد: «' + ORDER_STATUS[st] + '».' + (autoArch ? ' چون همهٔ مراحلش تمام شد، خودکار به بایگانی هم رفت.' : '') + ' مشتری همان را در صفحهٔ پرداخت می‌بیند (منبعِ حقیقت D1 است).', true);
+  }
+
+  /* v63 — بایگانی/بازگردانیِ یک سفارش: رویِ خودِ سفارش در D1 ذخیره
+     می‌شود تا همهٔ مدیرها همان را ببینند */
+  function toggleOrderArch(code) {
+    var o = findOrder(code);
+    if (!o) return;
+    o.archived = !o.archived;
+    o.updated = Date.now();
+    saveLocal(); renderOrders();
+    var tk = adminToken();
+    if (window.NinaAPI && tk) {
+      window.NinaAPI.adminPatch(tk, code, { archived: o.archived ? 1 : 0 })
+        .catch(function () { msg('pubMsg', 'بایگانی رویِ سرور ذخیره نشد؛ دوباره تلاش می‌شود.', false); });
+    }
+    msg('pubMsg', o.archived ? 'سفارش به بایگانی رفت.' : 'سفارش از بایگانی برگشت.', true);
+  }
+
+  /* v63 — نوارِ ابزارِ سفارش‌ها: تبِ فعال/بایگانی، جستجو، مرتب‌سازی */
+  function bindOrderToolbar() {
+    var box = document.getElementById('ordersList');
+    if (!box) return;
+    box.querySelectorAll('[data-ordtab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ordArchived = b.getAttribute('data-ordtab') === 'arch';
+        renderOrders();
+      });
+    });
+    var s = document.getElementById('ordSort');
+    if (s) s.addEventListener('change', function () { ordSort = s.value; renderOrders(); });
+    var q = document.getElementById('ordSearch');
+    if (q) {
+      var t = null;
+      q.addEventListener('input', function () {
+        clearTimeout(t);
+        t = setTimeout(function () {
+          ordQuery = q.value;
+          var pos = q.selectionStart;
+          renderOrders();
+          var q2 = document.getElementById('ordSearch');
+          if (q2) { q2.focus(); q2.setSelectionRange(pos, pos); }
+        }, 250);
+      });
+    }
   }
 
   var ordFilter = 'all'; /* تبِ فعالِ سفارش‌ها: همه یا یک وضعیت */
 
-  /* چهار کاشیِ شمارندهٔ بالای لیستِ سفارش‌ها */
+  /* v63 — بایگانی، جستجو و مرتب‌سازیِ سفارش‌ها */
+  var ordArchived = false; /* نمایِ فعلی: سفارش‌هایِ فعال یا بایگانی */
+  var ordQuery = '';
+  var ordSort = 'new';     /* new | old | exp */
+
+  function orderMatches(o, pii) {
+    if (!ordQuery) return true;
+    var q = ordQuery.trim().toLowerCase();
+    if (!q) return true;
+    var p = (pii[o.code] && pii[o.code].buyer) || {};
+    var hay = [o.code || '', (o.items || []).map(function (it) { return it.name; }).join(' '),
+      p.name || '', p.phone || '', p.city || ''].join(' ').toLowerCase();
+    return hay.indexOf(q) > -1;
+  }
+
+  /* چهار کاشیِ شمارندهٔ بالای لیستِ سفارش‌ها — بایگانی‌شده‌ها حساب نمی‌شوند */
   function renderOrderCounts() {
     var box = document.getElementById('orders-counts');
     if (!box) return;
-    var os = data.orders || [];
+    var os = (data.orders || []).filter(function (o) { return !o.archived; });
     var t0 = new Date(); t0.setHours(0, 0, 0, 0);
     var today = os.filter(function (o) { return o.created >= t0.getTime(); }).length;
     var by = function (st) { return os.filter(function (o) { return o.status === st; }).length; };
@@ -1770,8 +1850,34 @@
     var box = document.getElementById('ordersList');
     if (!box) return;
     renderOrderCounts();
-    var list = (data.orders || []).slice().reverse();
+    var pii = piiLoad();
+    /* v63 — فقط سفارش‌هایِ همین نما (فعال یا بایگانی)، همیشه مرتب بر اساس
+       تاریخِ ثبت: جدیدترین بالا؛ جستجو و مرتب‌سازی هم کار می‌کند. */
+    var list = (data.orders || []).filter(function (o) { return !!o.archived === ordArchived; });
     if (ordFilter !== 'all') list = list.filter(function (o) { return o.status === ordFilter; });
+    if (ordQuery) list = list.filter(function (o) { return orderMatches(o, pii); });
+    list = list.slice().sort(function (a, b) {
+      if (ordSort === 'old') return (a.created || 0) - (b.created || 0);
+      if (ordSort === 'exp') return ((b.pricing && b.pricing.payAmount) || 0) - ((a.pricing && a.pricing.payAmount) || 0);
+      return (b.created || 0) - (a.created || 0);
+    });
+    var toolbar =
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px 0;">' +
+        '<button class="btn btn-sm' + (!ordArchived ? ' btn-primary' : '') + '" data-ordtab="active">فعال</button>' +
+        '<button class="btn btn-sm' + (ordArchived ? ' btn-primary' : '') + '" data-ordtab="arch">بایگانی</button>' +
+        '<input id="ordSearch" type="search" placeholder="جستجو: کدِ سفارش، نام، شماره، کالا…" value="' + R.esc(ordQuery) + '" style="flex:1;min-width:160px;padding:8px 12px;border:1px solid var(--line,#e5d5dc);border-radius:10px;">' +
+        '<select id="ordSort" style="padding:8px 10px;border:1px solid var(--line,#e5d5dc);border-radius:10px;">' +
+          '<option value="new"' + (ordSort === 'new' ? ' selected' : '') + '>جدیدترین</option>' +
+          '<option value="old"' + (ordSort === 'old' ? ' selected' : '') + '>قدیمی‌ترین</option>' +
+          '<option value="exp"' + (ordSort === 'exp' ? ' selected' : '') + '>گران‌ترین</option>' +
+        '</select>' +
+      '</div>';
+    if (!list.length) {
+      box.innerHTML = toolbar + '<p class="hint">' + (ordArchived ? 'بایگانی خالی است.' : 'سفارشی در این نما نیست.') + '</p>';
+      bindOrderToolbar();
+      return;
+    }
+    var html = list.map(orderItemHTML).join('');
     if (!list.length) {
       box.innerHTML = '<p class="hint">' + (ordFilter === 'all'
         ? 'هنوز سفارشی ثبت نشده. کدِ پیامِ مشتری را در کادرِ بالا بچسبان.'
@@ -1782,7 +1888,7 @@
     var opts = Object.keys(ORDER_STATUS).map(function (k) {
       return '<option value="' + k + '">' + ORDER_STATUS[k] + '</option>';
     }).join('');
-    box.innerHTML = list.map(function (o) {
+    box.innerHTML = toolbar + list.map(function (o) {
       var p = (pii[o.code] && pii[o.code].buyer) || {};
       var lines = (o.items || []).map(function (it) {
         return R.esc(it.name) + (it.size ? ' (' + R.esc(it.size) + ')' : '') + ' ×' + R.fa(it.qty);
@@ -1801,6 +1907,7 @@
           '<select id="st-' + R.esc(o.code) + '">' + opts + '</select>' +
           '<input id="nt-' + R.esc(o.code) + '" placeholder="یادداشت برایِ مشتری (اختیاری)">' +
           '<button class="btn btn-primary btn-sm" data-apply="' + R.esc(o.code) + '">اعمال</button>' +
+          '<button class="btn btn-sm" data-arch="' + R.esc(o.code) + '">' + (ordArchived ? 'بازگردانی' : 'بایگانی') + '</button>' +
         '</div>' +
         '<div class="oi-actions">' +
           '<input id="tk-' + R.esc(o.code) + '" class="oi-track" placeholder="کدِ رهگیریِ مرسولهٔ پست (اختیاری)" value="' + R.esc(o.tracking || '') + '">' +
@@ -1812,6 +1919,10 @@
     box.querySelectorAll('[data-apply]').forEach(function (b) {
       b.addEventListener('click', function () { applyOrder(b.getAttribute('data-apply')); });
     });
+    box.querySelectorAll('[data-arch]').forEach(function (b) {
+      b.addEventListener('click', function () { toggleOrderArch(b.getAttribute('data-arch')); });
+    });
+    bindOrderToolbar();
     /* انتخابگرِ وضعیت رویِ وضعیتِ فعلی بنشیند */
     list.forEach(function (o) {
       var sel = document.getElementById('st-' + o.code);
