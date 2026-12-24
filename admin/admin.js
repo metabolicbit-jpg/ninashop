@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v66';
+  window.__panelVersion = 'v67';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -545,14 +545,69 @@
           (p.status !== 'hidden' ? 'نمایش' : 'مخفی') + '</span>' +
         '<div class="acts">' +
           '<button class="mini-btn" data-edit="' + i + '" aria-label="ویرایش">' + R.icon('pen') + '</button>' +
+          '<button class="mini-btn" data-share="' + i + '" aria-label="اشتراک‌گذاریِ محصول با عکس و کپشن">' + R.icon('share') + '</button>' +
+          '<button class="mini-btn" data-sharelink="' + i + '" aria-label="کپیِ لینکِ محصول">' + R.icon('copy') + '</button>' +
           '<button class="mini-btn danger" data-del="' + i + '" aria-label="حذف">' + R.icon('trash') + '</button>' +
         '</div>' +
       '</div>';
     }).join('') || '<p class="hint">در این دسته محصولی نیست.</p>';
   }
 
-  function renderTestimonials() {
-    var box = document.getElementById('testimonialList');
+  /* ---------- v67 — تبلیغِ یک‌لمسیِ محصول: کپیِ لینک و اشتراک‌گذاری ----------
+     «اشتراک» با Web Share APIِ خودِ گوشی کار می‌کند: عکسِ محصول + کپشن
+     (نام، قیمت و لینک) مستقیم در واتساپ/استوری/تلگرام. اگر عکس نخواند یا
+     گوشی نپذیرد، متن و لینک می‌رود؛ اگر آن هم نشد، لینک کپی می‌شود. */
+  function productLink(p) {
+    var base = location.href.replace(/\/admin\/[^\/]*$/, '/');
+    return base + 'product.html?id=' + encodeURIComponent(p.id);
+  }
+  function productCaption(p) {
+    return p.name + ' — ' + R.faG(p.price) + ' تومان\n' + productLink(p) + '\n\nپلِ بانویی';
+  }
+  function copyProductLink(i) {
+    var p = data.products[i];
+    if (!p) return;
+    var url = productLink(p);
+    var done = function () { toast('لینکِ «' + p.name + '» کپی شد.', true); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done).catch(function () { fallbackCopy(url, done); });
+    } else fallbackCopy(url, done);
+  }
+  function fallbackCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('کپی نشد؛ دستی انتخاب و کپی کن.', false); }
+    ta.remove();
+  }
+  function shareProduct(i) {
+    var p = data.products[i];
+    if (!p) return;
+    var text = productCaption(p);
+    var url = productLink(p);
+    var go = function (files) {
+      try {
+        if (files && navigator.canShare && navigator.canShare({ files: files })) {
+          navigator.share({ files: files, text: text }).catch(function () {});
+        } else if (navigator.share) {
+          navigator.share({ title: p.name, text: text, url: url }).catch(function () {});
+        } else { copyProductLink(i); }
+      } catch (e) { copyProductLink(i); }
+    };
+    if (p.image) {
+      fetch(siteSrc(p.image, p.imgVer)).then(function (r) {
+        if (!r.ok) throw new Error('img');
+        return r.blob();
+      }).then(function (blob) {
+        var type = blob.type || 'image/jpeg';
+        go([new File([blob], (p.id || 'banooi-product') + (type.indexOf('png') > -1 ? '.png' : '.jpg'), { type: type })]);
+      }).catch(function () { go(null); });
+    } else go(null);
+  }
+
+  function renderTestimonials() {    var box = document.getElementById('testimonialList');
     if (!box) return;
     box.innerHTML = data.testimonials.map(function (t, i) {
       return '<div class="admin-item">' +
@@ -2769,6 +2824,10 @@
     on('productList', 'click', function (e) {
       var b = e.target.closest('[data-edit]');
       if (b) { openEditor(Number(b.dataset.edit)); return; }
+      var s = e.target.closest('[data-share]');
+      if (s) { shareProduct(Number(s.dataset.share)); return; }
+      var c = e.target.closest('[data-sharelink]');
+      if (c) { copyProductLink(Number(c.dataset.sharelink)); return; }
       var d = e.target.closest('[data-del]');
       if (d) {
         var i = Number(d.dataset.del);
