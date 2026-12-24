@@ -167,7 +167,7 @@
     }
     rows += '<div class="sum-row"><span>رقمِ شناساییِ واریز</span><b>' + R.faPrice(p.offset) + ' تومان</b></div>';
     rows += '<div class="sum-row sum-total"><span>مبلغِ قابلِ پرداخت</span><b>' + R.faPrice(p.payAmount) + ' تومان</b></div>';
-    rows += '<p class="hint">' + R.icon('info') + ' هزینهٔ ارسال بر پایهٔ تعرفهٔ رسمیِ پست (۱۴۰۵) علی‌الحساب گرفته شده؛ اگر هزینهٔ نهاییِ پست کمتر باشد، مابه‌التفاوت به تو عودت داده می‌شود.</p>';
+    rows += '<p class="hint">' + R.icon('info') + ' هزینهٔ ارسال بر پایهٔ تعرفهٔ رسمیِ پست (۱۴۰۵) علی‌الحساب گرفته شده.</p>';
     return '<div class="invoice-box"><div class="invoice-title">' + R.icon('box') + ' فاکتورِ سفارشِ ' + esc(o.code) + '</div>' + rows + '</div>';
   }
 

@@ -82,6 +82,22 @@
     .admin-pane, .panel-card { max-width: 100%; min-width: 0; }
     .panel-card { overflow-wrap: anywhere; }
     .panel-card table { max-width: 100%; }
+    /* v68 — اکاردئونِ کارت‌ها: فرم‌ها پیش‌فرضِ بسته؛ لمسِ عنوان باز و بسته می‌کند */
+    .panel-card[data-fold] > h3 { cursor: pointer; padding-inline-end: 26px; position: relative; }
+    .panel-card[data-fold] > h3::after {
+      content: '▾'; position: absolute; inset-inline-end: 4px; top: 50%;
+      transform: translateY(-50%); color: var(--muted); font-size: .95rem;
+      transition: transform .15s ease;
+    }
+    .panel-card.folded > h3::after { transform: translateY(-50%) rotate(-90deg); }
+    .panel-card.folded > *:not(h3) { display: none; }
+    .oi-price {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 12px; margin: 8px 0 2px;
+    }
+    .oi-price .sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; padding: 2px 0; }
+    .oi-price .sum-row.total { border-top: 1px dashed var(--border); margin-top: 4px; padding-top: 6px; font-weight: 700; }
+    .oi-amount[data-price] { cursor: pointer; }
     /* v66 — نشانگرِ زندهٔ اتصال به سرور، بالای پنل */
     .conn-pill {
       display: inline-flex; align-items: center; gap: 7px;
@@ -294,7 +310,7 @@
 
       <!-- سایت -->
       <section class="admin-pane" id="pane-site">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="pen"></i> هویتِ سایت</h3>
           <div class="field-row">
             <div class="field"><label>نامِ برند</label><input id="s-name"></div>
@@ -307,7 +323,7 @@
           <div class="field"><label>ضمانت</label><input id="s-guarantee"></div>
           <button class="btn btn-primary btn-sm" id="saveSite"><i data-ic="save"></i> ذخیره</button>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="message"></i> کانال‌هایِ ارتباط</h3>
           <div class="field"><label>اینستاگرام</label><input id="s-instagram" dir="ltr" placeholder="https://instagram.com/…"></div>
           <div class="field"><label>تلگرام</label><input id="s-telegram" dir="ltr" placeholder="https://t.me/…"></div>
@@ -315,7 +331,7 @@
           <div class="field"><label>تلفنِ نمایشی</label><input id="s-phone" placeholder="۰۹۱۲ ۰۰۰ ۰۰۰۰"></div>
           <button class="btn btn-primary btn-sm" id="saveChannels"><i data-ic="save"></i> ذخیره</button>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="credit-card"></i> پرداختِ کارت به کارت</h3>
           <p class="hint">این اطلاعات در صفحهٔ پرداختِ سفارش به مشتری نشان داده می‌شود. تا وقتی «فعال» خاموش است، صفحهٔ پرداخت غیرفعال می‌ماند.</p>
           <div class="field-row">
@@ -336,7 +352,7 @@
           <button class="btn btn-primary btn-sm" id="savePayments"><i data-ic="save"></i> ذخیره</button>
         </div>
         <!-- v41 — هزینهٔ پست بر اساسِ استان/شهر (نرخ‌نامهٔ پست) -->
-        <div class="panel-card" id="card-shipping">
+        <div class="panel-card" data-fold id="card-shipping">
           <h3><i data-ic="box"></i> هزینهٔ پست (نرخ‌نامهٔ پست)</h3>
           <p class="hint">نرخِ پیشنهادیِ پستِ پیشتاز برایِ بستهٔ تا ۱ کیلوگرم (۱۴۰۵): درون‌استانی ۸۰ هزار، همجوار ۹۰ هزار، غیرهمجوار ۱۰۰ هزار تومان. وقتی نرخ‌نامهٔ پست عوض شد، همین‌جا به‌روزش کن؛ از آن پس هزینهٔ پستِ هر سفارش خودکار بر اساسِ استان و شهرِ مشتری حساب و به مبلغِ خرید اضافه می‌شود.</p>
           <div class="field-row">
@@ -356,7 +372,7 @@
           <button class="btn btn-primary btn-sm" id="saveShipping"><i data-ic="save"></i> ذخیرهٔ نرخ‌هایِ پست</button>
         </div>
         <!-- v55 — هزینهٔ ارسال از تعرفهٔ رسمیِ پست (پستکس کامل حذف شد) -->
-        <div class="panel-card" id="card-postex">
+        <div class="panel-card" data-fold id="card-postex">
           <h3><i data-ic="box"></i> هزینهٔ ارسال (تعرفهٔ رسمیِ پست ۱۴۰۵)</h3>
           <p class="hint">اگر روشن شود، هزینهٔ پست از <b>جدولِ تعرفهٔ رسمیِ شرکتِ ملی پست برایِ ۱۴۰۵</b> حساب می‌شود: درون‌استانی، برون‌استانیِ همجوار یا غیرهمجوار، بر پایهٔ استانِ انبار و استانِ خریدار. همه‌چیز داخلِ سایت خودمان حساب می‌شود؛ هیچ سرویسِ بیرونی‌ای در کار نیست و قطعی یا تغییرِ سرویسِ دیگر اثری رویِ نرخ ندارد. اگر استانی نرخ نداشته باشد یا وزن از سقفِ جدول بیرون بزند، خودکار به نرخ‌نامهٔ ثابتِ بالا برمی‌گردد و هیچ سفارشی سرِ راه گِرد نمی‌شود.</p>
           <div class="field-row">
@@ -420,7 +436,7 @@
           </div>
           <button class="btn btn-primary btn-sm" id="savePostex"><i data-ic="save"></i> ذخیرهٔ تنظیماتِ هزینهٔ ارسال</button>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="shirt"></i> بنرهایِ صفحهٔ اصلی (۳ کارتِ رنگی)</h3>
           <p class="hint">عنوان، متنِ کوچک، لینک و عکسِ هر کارت را اینجا تنظیم کن. عکسِ پس‌زمینه‌شفاف (PNG) قشنگ‌ترین می‌شود. اگر عکس ندهی، کارت فقط با متن ساخته می‌شود. لینکِ یک دسته مثلاً:</p>
           <p class="hint" dir="ltr">category.html?id=شُرت زنانه</p>
@@ -438,7 +454,7 @@
             <p>خواندن، تأیید و ارسالِ سفارش‌هایِ مشتری‌ها</p>
           </div>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="eye"></i> ثبتِ سفارشِ مشتری</h3>
           <p class="hint">مشتری بعد از پرداخت، پیامِ آماده‌ای در واتساپ می‌فرستد که «کدِ سفارش» دارد. کلِ آن پیام را این‌جا بچسبان؛ پنل سفارش را می‌خواند.</p>
           <div class="field"><textarea id="o-payload" rows="4" dir="ltr" placeholder="NINA1.… (یا کلِ متنِ پیامِ مشتری)"></textarea></div>
@@ -455,7 +471,7 @@
           <p class="hint" id="o-sync-msg" style="display:none"></p>
           <div id="orders-counts" class="stat-grid" style="margin:12px 0"></div>
           <div id="orders-revenue" class="hint" style="margin:0 0 12px 0"></div>
-          <div class="panel-card" style="background:#fff7fa;margin:0 0 12px 0">
+          <div class="panel-card" data-fold style="background:#fff7fa;margin:0 0 12px 0">
             <h3 style="font-size:15px"><i data-ic="bell"></i> اعلانِ پیامکی برایِ خودت</h3>
             <p class="hint">روشن باشد، هر سفارشِ تازه و هر پرداختِ تأییدشده با پیامک به شماره‌ات می‌آید؛ حتی وقتی پنل بسته است. (قالبِ «admin.notify» باید در پنلِ پیامکِ آریانت ساخته شده باشد و کیف پول شارژ باشد.)</p>
             <div class="field-row">
@@ -488,7 +504,7 @@
           <div id="ordersList"><p class="hint">هنوز سفارشی ثبت نشده.</p></div>
         </div>
         <!-- v41 — وب‌پوش: اعلانِ مرورگری برایِ مدیران -->
-        <div class="panel-card" id="card-push">
+        <div class="panel-card" data-fold id="card-push">
           <h3><i data-ic="message"></i> اعلان‌هایِ مدیر (وب‌پوش)</h3>
           <p class="hint">با فعال‌کردن، هر رویدادِ مهمِ فروشگاه — سفارشِ جدید، اعلامِ پرداخت، رسیدِ آمدن و تأییدِ واریز — به‌صورتِ اعلان رویِ گوشی/مرورگرِ تو می‌آید، حتی وقتی پنل بسته است. هر مدیر باید این کار را رویِ دستگاهِ خودش یک‌بار بزند. در آیفون باید ابتدا سایت را «Add to Home Screen» کرده باشی.</p>
           <p class="hint" id="pushStatus">وضعیت: بررسی…</p>
@@ -520,7 +536,7 @@
           <div id="acc-today" class="stat-grid"></div>
         </div>
 
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <h3 style="margin:0"><i data-ic="rotate"></i> نمودارِ فروش</h3>
             <div class="chart-toggle" id="acc-chart-toggle" role="tablist">
@@ -543,14 +559,14 @@
           <button class="acc-subtab" data-accsub="stock">انبار</button>
         </div>
         <div id="acc-sec-sales">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="bag"></i> فروشِ تأییدشده</h3>
           <div id="acc-cards" class="stat-grid" style="margin:4px 0 12px"></div>
           <p class="hint" style="margin:0">مبالغِ سفارش‌هایی که پرداختشان تأیید شده است (۹۰ روزِ اخیر).</p>
         </div>
         </div>
         <div id="acc-sec-expenses" style="display:none">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="wallet"></i> هزینه‌ها و سود</h3>
           <p class="hint">هزینه‌هایِ فروشگاه (خریدِ جنس، پست، بسته‌بندی و…) را ثبت کن؛ سودِ ناخالص = فروشِ تأییدشدهٔ ۹۰ روز منهای هزینه‌ها. هزینه‌ها فقط در دیتابیسِ مدیر می‌ماند و هرگز به سایتِ عمومی نمی‌رود.</p>
           <div id="acc-profit" class="stat-grid" style="margin:10px 0"></div>
@@ -568,7 +584,7 @@
         </div>
         </div>
         <div id="acc-sec-stock" style="display:none">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="box"></i> انبار — فروخته‌شده‌ها و موجودیِ فعلی</h3>
           <p class="hint">تعدادِ فروخته‌شدهٔ هر محصول (از تأییدِ پرداخت تا الان). «موجودیِ فعلی» را خودت بنویس؛ با دکمهٔ «انتشار» در products.json ذخیره می‌شود تا بعداً برایِ «ناموجود» شدنِ محصول استفاده شود.</p>
           <div id="acc-stock"><p class="hint">هنوز فروشی ثبت نشده.</p></div>
@@ -578,7 +594,7 @@
 
       <!-- نظرات -->
       <section class="admin-pane" id="pane-testimonials">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="star"></i> نظراتِ مشتری‌ها</h3>
           <p class="hint" style="margin-bottom:12px">⚠️ نظراتِ نمونه فقط جای‌نگهدارند؛ پیش از تبلیغِ عمومی، با نظرهای واقعیِ مشتری‌ها جایگزینشان کن. نظرِ ساختگی به‌عنوانِ واقعی = نابودیِ اعتماد.</p>
           <div id="testimonialList"></div>
@@ -599,7 +615,7 @@
 
       <!-- وبلاگ -->
       <section class="admin-pane" id="pane-posts">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="pen"></i> مقاله‌هایِ وبلاگ</h3>
           <p class="hint" style="margin-bottom:12px">مقاله‌ها قوی‌ترین اهرمِ سئو هستند: هر مقاله یک صفحهٔ مستقل با اسکیمای Article است و به یک محصول وصل می‌شود.</p>
           <div id="postList"></div>
@@ -622,7 +638,7 @@
 
       <!-- پرسش‌ها -->
       <section class="admin-pane" id="pane-faq">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="message"></i> پرسش‌هایِ پرتکرار</h3>
           <p class="hint" style="margin-bottom:12px">این پرسش‌ها با اسکیمای FAQPage منتشر می‌شوند؛ گوگل برایِ صفحاتِ FAQ نتیجهٔ غنی (پاسخِ بازشو زیرِ لینک) نشان می‌دهد.</p>
           <div id="faqList"></div>
@@ -640,7 +656,7 @@
 
       <!-- دسته‌ها -->
       <section class="admin-pane" id="pane-categories">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="gem"></i> دسته‌هایِ محصولات</h3>
           <p class="hint" style="margin-bottom:12px">هر دسته یک صفحهٔ مستقلِ سئو می‌سازد (category.html) با معرفی، breadcrumb و اسکیمای ItemList. نامِ دسته باید دقیقاً با «دسته»ای که در فرمِ محصول می‌نویسی یکی باشد؛ در فرمِ محصول با تایپ، نام‌ها پیشنهاد می‌شوند.</p>
           <div id="catList"></div>
@@ -666,7 +682,7 @@
 
       <!-- انتشار -->
       <section class="admin-pane" id="pane-publish">
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="upload"></i> انتشار در گیت‌هاب</h3>
           <p class="hint" style="margin-bottom:12px">از نسخهٔ v61 هر «ذخیره» خودکار و بلافاصله منتشر می‌شود (سایتِ زنده + گیت‌هاب) و از v62 پنل خودترمیم است: هر ذخیره‌ای که به هر دلیل ناتمام مانده باشد، هر ۱۲ ثانیه خودکار دوباره تلاش می‌شود تا برود؛ هیچ ذخیره‌ای گم نمی‌شود. این دکمه فقط برایِ انتشارِ فوریِ دستیِ همهٔ ناتمام‌هاست.</p>
           <div id="dirtyList" class="hint" style="margin-bottom:12px"></div>
@@ -683,13 +699,13 @@
             <pre id="pubResultBody" dir="rtl"></pre>
           </div>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="rotate"></i> گزارشِ ارسال</h3>
           <p class="hint" style="margin-bottom:12px">تاریخِ هر انتشار (شمسی)، چه چیزی فرستاده شده و نتیجه‌اش. اگر خطا خوردی، متنِ گزارش را با دکمهٔ کپی بردار و برایم بفرست.</p>
           <div id="pubLog"></div>
           <button class="btn btn-ghost btn-sm" id="clearLog" style="margin-top:10px"><i data-ic="trash"></i> پاک کردنِ همه</button>
         </div>
-        <div class="panel-card">
+        <div class="panel-card" data-fold>
           <h3><i data-ic="save"></i> پشتیبان</h3>
           <p class="hint" style="margin-bottom:12px">هر هفته یک پشتیبان بگیر؛ فایلِ JSON همهٔ محتوای سایت است.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -732,7 +748,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v67';
+      var EXPECTED = 'v68';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

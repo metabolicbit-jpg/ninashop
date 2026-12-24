@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v67';
+  window.__panelVersion = 'v68';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -2010,9 +2010,33 @@
   }
 
   /* v63 — نوارِ ابزارِ سفارش‌ها: تبِ فعال/بایگانی، جستجو، مرتب‌سازی */
+  /* v68 — جزئیاتِ مبلغِ سفارش: لمسِ مبلغ، تفکیکِ کالا/ارسال/بسته‌بندی/کدِ یکتا را باز و بسته می‌کند */
+  function toggleOrderPrice(code, btn) {
+    var o = (data.orders || []).find(function (x) { return x && x.code === code; });
+    if (!o) return;
+    var card = btn.closest('.order-item');
+    if (!card) return;
+    var old = card.querySelector('.oi-price');
+    if (old) { old.remove(); return; }
+    var pr = o.pricing || {};
+    var rows = [['کالاها', pr.itemsTotal || 0]];
+    if (Number(pr.shipping) > 0) rows.push(['هزینهٔ ارسال (علی‌الحساب)', pr.shipping]);
+    if (Number(pr.packaging) > 0) rows.push(['بسته‌بندی', pr.packaging]);
+    if (Number(pr.offset) > 0) rows.push(['کدِ یکتا (شناساییِ واریزی)', pr.offset]);
+    var html = '<div class="oi-price">' +
+      rows.map(function (r) { return '<div class="sum-row"><span>' + r[0] + '</span><b>' + R.faG(r[1]) + ' تومان</b></div>'; }).join('') +
+      '<div class="sum-row total"><span>مبلغِ قابلِ پرداخت</span><b>' + R.faG(pr.payAmount) + ' تومان</b></div>' +
+      '</div>';
+    var head = btn.closest('.oi-head');
+    (head || btn).insertAdjacentHTML('afterend', html);
+  }
+
   function bindOrderToolbar() {
     var box = document.getElementById('ordersList');
     if (!box) return;
+    box.querySelectorAll('[data-price]').forEach(function (b) {
+      b.addEventListener('click', function () { toggleOrderPrice(b.getAttribute('data-price'), b); });
+    });
     box.querySelectorAll('[data-ordtab]').forEach(function (b) {
       b.addEventListener('click', function () {
         ordArchived = b.getAttribute('data-ordtab') === 'arch';
@@ -2127,7 +2151,7 @@
         : '';
       return '<div class="order-item' + (o.status === 'sent' ? ' needs-review' : '') + '">' +
         '<div class="oi-head"><b>' + R.esc(o.code) + '</b>' +
-          '<span class="oi-amount">' + R.faG(o.pricing && o.pricing.payAmount) + ' تومان</span>' +
+          '<span class="oi-amount" data-price="' + R.esc(o.code) + '" title="جزئیاتِ مبلغ">' + R.faG(o.pricing && o.pricing.payAmount) + ' تومان</span>' +
           '<span class="oi-date">' + R.fa(new Date(o.created).toLocaleDateString('fa-IR')) + '</span></div>' +
         (staleUnpaid ? '<p><span style="background:#fff3e0;border:1px solid #e8c48a;color:#8a5a00;border-radius:999px;padding:2px 10px;font-size:12px">⏰ بیش از یک روز بدونِ پرداخت — تماس بگیر یا یادآوری کن</span></p>' : '') +
         '<div class="oi-items">' + lines + '</div>' +
@@ -2971,6 +2995,12 @@
     loadNotifyCfg();
     /* نشانگرِ اتصال: لمسش = همگام‌سازیِ فوری */
     on('connPill', 'click', function () { syncOrders(false); syncContent(); });
+    /* v68 — اکاردئونِ کارت‌ها: فرم‌ها و تنظیمات پیش‌فرضِ بسته‌اند؛ لمسِ عنوان باز و بسته می‌کند */
+    document.querySelectorAll('.panel-card[data-fold]').forEach(function (card) {
+      card.classList.add('folded');
+      var h = card.querySelector('h3');
+      if (h) h.addEventListener('click', function () { card.classList.toggle('folded'); });
+    });
     connRefresh();
     /* ---------- تأییدِ خودکارِ پیامکی ---------- */
     var tpl = 'POST https://api.banooi.ir/api/admin/sms\n' +
