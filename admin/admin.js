@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v64';
+  window.__panelVersion = 'v65';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1568,17 +1568,21 @@
       if (!inList) prods.push({ id: id, name: id });
     });
     if (!prods.length) { stockBox.innerHTML = '<p class="hint">هنوز محصولی نساخته‌ای.</p>'; return; }
-    stockBox.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
-      '<tr style="text-align:right;color:var(--ink-soft,#777)"><th style="padding:6px">محصول</th><th style="padding:6px">فروخته‌شده</th><th style="padding:6px">موجودیِ فعلی در انبار</th></tr>' +
+    /* v64 — جدولِ انبار به کارت‌هایِ لطیف تبدیل شد تا در هر عرضی، حتی گوشی،
+       بدونِ اسکرولِ افقی و با چینشِ مرتب جا شود */
+    stockBox.innerHTML = '<div class="inv-list">' +
       prods.map(function (p) {
         var canEdit = (data.products || []).some(function (x) { return x.id === p.id; });
         var stockIn = canEdit
-          ? '<input type="number" inputmode="numeric" class="acc-stock-in" data-pid="' + R.esc(p.id) + '" value="' + (p.stock !== undefined && p.stock !== null ? R.esc(p.stock) : '') + '" placeholder="—" style="width:90px" dir="ltr">'
+          ? '<input type="number" inputmode="numeric" class="acc-stock-in" data-pid="' + R.esc(p.id) + '" value="' + (p.stock !== undefined && p.stock !== null ? R.esc(p.stock) : '') + '" placeholder="—" dir="ltr">'
           : '<span class="hint">—</span>';
-        return '<tr style="border-top:1px solid var(--hairline,#eee)"><td style="padding:6px">' + R.esc(p.name || p.id) + '</td>' +
-          '<td style="padding:6px;font-weight:700">' + R.fa(soldMap[p.id] || 0) + '</td>' +
-          '<td style="padding:6px">' + stockIn + '</td></tr>';
-      }).join('') + '</table>' +
+        return '<div class="inv-row">' +
+          '<div class="inv-name">' + R.esc(p.name || p.id) + '</div>' +
+          '<div class="inv-meta">' +
+            '<span class="hint">فروخته‌شده: <b>' + R.fa(soldMap[p.id] || 0) + '</b></span>' +
+            '<span class="hint">موجودیِ فعلی: ' + stockIn + '</span>' +
+          '</div></div>';
+      }).join('') + '</div>' +
       '<p class="hint">موجودی را که بنویسی، با دکمهٔ «انتشار» در products.json ذخیره می‌شود.</p>';
   }
 
@@ -1600,14 +1604,17 @@
     var box = document.getElementById('exp-list');
     if (!box) return;
     if (!accExpenses.length) { box.innerHTML = '<p class="hint">هنوز هزینه‌ای ثبت نشده.</p>'; return; }
-    box.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:6px">' +
+    /* v64 — هزینه‌ها هم مثل انبار: کارت‌هایِ ردیفی، بدونِ اسکرولِ افقی */
+    box.innerHTML = '<div class="inv-list">' +
       accExpenses.map(function (e, i) {
-        return '<tr style="border-top:1px solid var(--hairline,#eee)">' +
-          '<td style="padding:6px">' + R.esc(e.label) + '</td>' +
-          '<td style="padding:6px;white-space:nowrap">' + R.faG(e.amount) + ' <span class="hint">تومان</span></td>' +
-          '<td style="padding:6px" class="hint">' + (e.at ? new Date(e.at).toLocaleDateString('fa-IR') : '') + '</td>' +
-          '<td style="padding:6px;width:34px"><button class="mini-btn" data-expdel="' + i + '" title="حذف"><i data-ic="trash"></i></button></td></tr>';
-      }).join('') + '</table>';
+        return '<div class="inv-row">' +
+          '<div class="inv-name">' + R.esc(e.label) + '</div>' +
+          '<div class="inv-meta">' +
+            '<span>' + R.faG(e.amount) + ' <span class="hint">تومان</span></span>' +
+            '<span class="hint">' + (e.at ? new Date(e.at).toLocaleDateString('fa-IR') : '') + '</span>' +
+            '<button class="mini-btn" data-expdel="' + i + '" title="حذف"><i data-ic="trash"></i></button>' +
+          '</div></div>';
+      }).join('') + '</div>';
     R.paintIcons();
   }
 
@@ -2013,14 +2020,6 @@
       bindOrderToolbar();
       return;
     }
-    var html = list.map(orderItemHTML).join('');
-    if (!list.length) {
-      box.innerHTML = '<p class="hint">' + (ordFilter === 'all'
-        ? 'هنوز سفارشی ثبت نشده. کدِ پیامِ مشتری را در کادرِ بالا بچسبان.'
-        : 'سفارشی با این وضعیت نیست.') + '</p>';
-      return;
-    }
-    var pii = piiLoad();
     var opts = Object.keys(ORDER_STATUS).map(function (k) {
       return '<option value="' + k + '">' + ORDER_STATUS[k] + '</option>';
     }).join('');
