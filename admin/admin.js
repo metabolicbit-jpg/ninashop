@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v65';
+  window.__panelVersion = 'v66';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -247,6 +247,7 @@
        جایگزین می‌شود که سرورِ سالمِ خودش بگوید این کلید اصلاً در D1
        منتشر نشده؛ در قطعیِ شبکه دست به داده نمی‌زنیم. */
     window.NinaAPI.contentAll().then(function (r) {
+      connTrack.content = true; connRefresh();
       var c = (r && r.content) || {};
       CONTENT_KEYS.forEach(function (key) {
         if (dirty[FILES[key]] && !d1only[FILES[key]]) return;  /* کارِ منتشرنشدهٔ خودت مقدم است */
@@ -258,8 +259,9 @@
           adoptContent(key, repo, 'پشتیبانِ ریپو (در D1 منتشر نشده)');
         }).catch(function () {});
       });
-    }).catch(function () {
-      /* قطعیِ شبکه: دست به داده نزن؛ دفعهٔ بعد (۳۰ ثانیه بعد یا فوکوسِ بعدی)
+    }).catch(function (e) {
+      connTrack.content = false; connTrack.contentWhy = connReason(e); connRefresh();
+      /* قطعیِ شبکه: دست به داده نزن؛ دفعهٔ بعد (۱۲ ثانیه بعد یا فوکوسِ بعدی)
          دوباره امتحان می‌شود. دادهٔ محلیِ سالم از قبل سر جایش است. */
     });
   }
@@ -1235,6 +1237,37 @@
      سفارش‌هایِ تازه‌یِ سرور اضافه می‌شوند؛ سفارشِ فقط-محلی حذف نمی‌شود.
      اطلاعاتِ خریدارِ سرور به K_PII می‌رود و هرگز واردِ data.orders نمی‌شود،
      تا با انتشارِ orders.json به ریپویِ عمومی درز نکند. */
+  /* ---------- v66 — نشانگرِ زندهٔ اتصال به سرور ----------
+     هر همگام‌سازی (خودکارِ هر ۱۲ ثانیه، فوکوسِ صفحه، یا دستی) نتیجه‌اش
+     اینجا ثبت می‌شود؛ بالای پنل همیشه معلوم است اتصال سبز است یا قرمز
+     و اگر قرمز است علتش چیست. لمسِ خودِ نشانگر هم همگام‌سازی می‌کند. */
+  var connTrack = { orders: null, content: null };
+  function connReason(e) {
+    if (e && e.network) return 'شبکه به سرور نمی‌رسد (اینترنت یا اپراتور)';
+    if (e && e.status === 401) return 'توکنِ مدیر درست نیست';
+    if (e && e.status === 404) return 'مسیر رویِ سرور نیست (ورکر کهنه است)';
+    if (e && e.status) return 'خطایِ ' + e.status + ' سرور';
+    return (e && e.message) || 'خطایِ نامشخص';
+  }
+  function connClock() {
+    var d = new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function connRefresh() {
+    var pill = document.getElementById('connPill');
+    if (!pill) return;
+    var unknown = connTrack.orders === null && connTrack.content === null;
+    var ok = connTrack.orders !== false && connTrack.content !== false;
+    var text;
+    if (unknown) text = 'در حالِ بررسیِ اتصال…';
+    else if (ok) text = 'متصل · ' + connClock();
+    else text = 'قطع — ' + (connTrack.orders === false ? connTrack.ordersWhy : connTrack.contentWhy);
+    pill.classList.toggle('conn-on', !unknown && ok);
+    pill.classList.toggle('conn-off', !unknown && !ok);
+    var t = document.getElementById('connText');
+    if (t) t.textContent = text;
+  }
+
   function syncOrders(silent) {
     var m = document.getElementById('o-sync-msg');
     function say(t, ok) {
@@ -1317,10 +1350,12 @@
         try { sessionStorage.setItem('nina_seen_orders', JSON.stringify(allCodes)); } catch (e) {}
       } catch (e) {}
       saveLocal(); renderOrders();
+      connTrack.orders = true; connRefresh();
       say(R.fa(remote.length) + ' سفارش از سرور خوانده و هم‌گام شد.', true);
       return true;
     }).catch(function (e) {
-      say('هم‌گام‌سازی با سرور نشد: ' + e.message, false);
+      connTrack.orders = false; connTrack.ordersWhy = connReason(e); connRefresh();
+      say('هم‌گام‌سازی با سرور نشد: ' + connReason(e), false);
       return false;
     });
   }
@@ -2872,9 +2907,12 @@
       var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
       if (savedTk) document.getElementById('o-token').value = savedTk;
     } catch (e) {}
-    /* ---------- v64 — اعلانِ پیامکیِ مدیر ---------- */
+    /* ---------- v66 — اعلانِ پیامکیِ مدیر ---------- */
     on('notifySave', 'click', saveNotifyCfg);
     loadNotifyCfg();
+    /* نشانگرِ اتصال: لمسش = همگام‌سازیِ فوری */
+    on('connPill', 'click', function () { syncOrders(false); syncContent(); });
+    connRefresh();
     /* ---------- تأییدِ خودکارِ پیامکی ---------- */
     var tpl = 'POST https://api.banooi.ir/api/admin/sms\n' +
       'Authorization: Bearer ADMIN_TOKEN\n' +

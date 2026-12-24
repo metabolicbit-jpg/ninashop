@@ -682,10 +682,12 @@ function pushLater(ctx, env, title, text, url) {
   try { if (ctx && ctx.waitUntil) ctx.waitUntil(notifyAdmins(env, title, text, url)); } catch (e) {}
 }
 
-/* ---------- v64 — اعلانِ پیامکیِ مدیر (اختیاری) ----------
+/* ---------- v66 — اعلانِ پیامکیِ مدیر (اختیاری) ----------
    تنظیمش در پنل ذخیره می‌شود (جدولِ content، کلیدِ admin_settings:
    روشن/خاموش + شمارهٔ مدیر) و از همان سرویسِ پیامکِ آریانت می‌رود.
-   هرگز جلوی سفارش یا تأییدِ پرداخت را نمی‌گیرد؛ خطایش فقط لاگ می‌شود. */
+   قالب‌ها در آریانت ثابت و تأییدشده‌اند: admin.neworder و admin.paid؛
+   فقط مقادیرِ کوتاه (کدِ سفارش، مبلغ) متغیرند. هرگز جلوی سفارش یا
+   تأییدِ پرداخت را نمی‌گیرد؛ خطایش فقط لاگ می‌شود. */
 async function getNotifyCfg(env) {
   try {
     const s = await env.DB.prepare("SELECT json FROM content WHERE key='admin_settings'").first();
@@ -694,19 +696,19 @@ async function getNotifyCfg(env) {
     return (c && c.on && c.phone) ? c : null;
   } catch (e) { return null; }
 }
-async function sendAdminSms(env, text) {
+async function sendAdminSms(env, template, params) {
   try {
     const c = await getNotifyCfg(env);
     if (!c || !env.ARIANET_SMS_KEY) return;
     await fetch(env.ARIANET_SMS_URL || 'https://pv301skbs0uy0zelyulg.baas.arianet.app/sms/v1/send', {
       method: 'POST',
       headers: { 'apikey': env.ARIANET_SMS_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: c.phone, template: c.template || 'admin.notify', params: { text: String(text).slice(0, 200) } })
+      body: JSON.stringify({ to: c.phone, template: template, params: params || {} })
     });
   } catch (e) { /* اعلان است؛ خطایش نباید چیزی را بشکند */ }
 }
-function smsLater(ctx, env, text) {
-  try { if (ctx && ctx.waitUntil) ctx.waitUntil(sendAdminSms(env, text)); } catch (e) {}
+function smsLater(ctx, env, template, params) {
+  try { if (ctx && ctx.waitUntil) ctx.waitUntil(sendAdminSms(env, template, params)); } catch (e) {}
 }
 
 /* ---------- روتر ---------- */
@@ -763,7 +765,7 @@ export default {
 
         pushLater(ctx, env, 'سفارشِ جدید ثبت شد',
           code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim(), '/admin/index.html');
-        smsLater(ctx, env, 'سفارش تازه ' + code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim());
+        smsLater(ctx, env, 'admin.neworder', { code: code, amount: String(pricing.payAmount) });
         return json({ ok: true, code: code, pricing: pricing, expiresAt: now + ORDER_TTL_HOURS * 3600000 }, 200, origin);
       }
 
@@ -815,7 +817,7 @@ export default {
 
         pushLater(ctx, env, 'سفارشِ محلی ثبت شد',
           code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim() + ' (ساخته‌شده در قطعیِ شبکه، حالا به سرور رسید)', '/admin/index.html');
-        smsLater(ctx, env, 'سفارش تازه ' + code + ' — ' + pricing.payAmount + ' تومان — ' + String(b.name).trim() + ' (رسید از قطعیِ شبکه)');
+        smsLater(ctx, env, 'admin.neworder', { code: code, amount: String(pricing.payAmount) });
         return json({ ok: true, code: code, pricing: pricing, expiresAt: expiresAt }, 200, origin);
       }
 
@@ -1135,15 +1137,15 @@ export default {
           return json({ ok: true, key: mContentPut[1], updated: now }, 200, origin);
         }
 
-        /* ---------- v64 — تنظیمِ اعلانِ پیامکیِ مدیر ----------
+        /* ---------- v66 — تنظیمِ اعلانِ پیامکیِ مدیر ----------
            GET: خواندنِ وضعیت (روشن/خاموش + شماره). PUT: ذخیره.
            در جدولِ content با کلیدِ admin_settings نگه داشته می‌شود؛
            شماره در ریپو و در جواب‌هایِ عمومی هرگز نمی‌رود. */
         if (path === '/api/admin/notify' && request.method === 'GET') {
           const s = await env.DB.prepare("SELECT json FROM content WHERE key='admin_settings'").first();
-          let c = { on: false, phone: '', template: 'admin.notify' };
+          let c = { on: false, phone: '' };
           if (s) { try { c = Object.assign(c, JSON.parse(s.json)); } catch (e) { /* پیش‌فرض */ } }
-          return json({ ok: true, settings: c }, 200, origin);
+          return json({ ok: true, settings: { on: !!c.on, phone: c.phone || '' } }, 200, origin);
         }
         if (path === '/api/admin/notify' && request.method === 'PUT') {
           const body = await request.json().catch(() => null);
@@ -1152,7 +1154,7 @@ export default {
           if (body.on && !/^09\d{9}$/.test(phone)) {
             return json({ error: 'شمارهٔ موبایلِ مدیر را با قالبِ 09xxxxxxxxx بنویس' }, 400, origin);
           }
-          const val = JSON.stringify({ on: !!body.on, phone: body.on ? phone : '', template: String(body.template || 'admin.notify') });
+          const val = JSON.stringify({ on: !!body.on, phone: body.on ? phone : '' });
           const now = Date.now();
           await env.DB.prepare(
             'INSERT INTO content (key,json,updated_at) VALUES (?1,?2,?3) ON CONFLICT(key) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at'
@@ -1264,7 +1266,7 @@ export default {
               hit.taken = true;
               const r = await markPaid(env, hit.code, 'sms');
               matches.push({ code: hit.code, amount: amt, status: r && r.status });
-              smsLater(ctx, env, 'پرداختِ سفارش ' + hit.code + ' تأیید شد — ' + amt + ' تومان (تطبیقِ پیامکِ بانکی)');
+              smsLater(ctx, env, 'admin.paid', { code: hit.code });
             } else {
               unmatched.push(amt);
             }
@@ -1376,7 +1378,7 @@ export default {
           if ((status === 'paid' || status === 'shipped') && !o.paid_at) {
             pushLater(ctx, env, 'پرداخت تأیید شد ✓',
               'سفارشِ ' + mAdmin[1] + ' تأیید شد (تأییدِ دستیِ مدیر).', '/admin/index.html');
-            smsLater(ctx, env, 'پرداختِ سفارش ' + mAdmin[1] + ' تأیید شد (تأییدِ مدیر)');
+            smsLater(ctx, env, 'admin.paid', { code: mAdmin[1] });
           }
           return json({ ok: true, status: status, stockDone: !!stockDone }, 200, origin);
         }

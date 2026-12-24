@@ -76,6 +76,17 @@
     .admin-pane, .panel-card { max-width: 100%; min-width: 0; }
     .panel-card { overflow-wrap: anywhere; }
     .panel-card table { max-width: 100%; }
+    /* v66 — نشانگرِ زندهٔ اتصال به سرور، بالای پنل */
+    .conn-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px;
+      font: inherit; font-size: .76rem; background: var(--surface); color: var(--text);
+      cursor: pointer; max-width: 62vw; white-space: nowrap; overflow: hidden;
+    }
+    .conn-pill #connText { overflow: hidden; text-overflow: ellipsis; }
+    .conn-dot { width: 9px; height: 9px; border-radius: 50%; background: #b9a0aa; flex-shrink: 0; }
+    .conn-pill.conn-on .conn-dot { background: #2e9e6b; box-shadow: 0 0 0 3px rgba(46,158,107,.16); }
+    .conn-pill.conn-off .conn-dot { background: #e8536f; box-shadow: 0 0 0 3px rgba(232,83,111,.16); }
     /* کاشیِ آمارِ عمودی (آیکن بالا، عدد پایین) — در عرضِ کمِ گوشی هم هیچ متنی
        از باکس بیرون نمی‌زند: هر سطر nowrap است و اگر جا نشود سه‌نقطه می‌خورد */
     .stat-tile {
@@ -143,6 +154,9 @@
         <span>پنلِ بانویی</span>
       </a>
       <div class="header-actions">
+        <button class="conn-pill conn-off" id="connPill" type="button" title="وضعیتِ اتصال به سرور — با لمس، همگام‌سازیِ دستی">
+          <span class="conn-dot"></span><span id="connText">در حالِ بررسیِ اتصال…</span>
+        </button>
         <button class="icon-btn theme-btn" aria-label="تغییر پوسته"></button>
         <button class="icon-btn" id="menuBtn" aria-label="منو" style="display:none"><i data-ic="bars"></i></button>
       </div>
@@ -711,7 +725,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v65';
+      var EXPECTED = 'v66';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;
