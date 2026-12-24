@@ -48,8 +48,8 @@
   "noindex": true,
   "shippingRates": {
     "enabled": true,
-    "default": 100000,
-    "freeAbove": 2500000,
+    "default": 110000,
+    "freeAbove": 3500000,
     "byProvince": {
       "آذربایجان شرقی": 100000,
       "آذربایجان غربی": 100000,
