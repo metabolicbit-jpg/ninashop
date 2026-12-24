@@ -10,7 +10,7 @@
     "phone": "۰۹۱۳۲۵۲۵۳۶۹"
   },
   "shipping": "ارسالِ سریع به سراسر ایران، بسته‌بندیِ محرمانه و کاملاً بسته",
-  "guarantee": "ضمانتِ بازگشتِ ۷ روزه، بدونِ هیچ سؤالی",
+  "guarantee": "ضمانتِ بازگشتِ ۷ روزه",
   "payments": {
     "cardToCard": {
       "enabled": true,
@@ -92,7 +92,7 @@
     "weightGrams": 500,
     "packagingGrams": 50,
     "packagingCostToman": 10000,
-    "boxCostToman": 33000,
+    "boxCostToman": 25000,
     "bufferPct": 5,
     "vatPct": 10,
     "surchargeWide": true,
