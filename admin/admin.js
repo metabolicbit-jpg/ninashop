@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v63';
+  window.__panelVersion = 'v64';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1723,6 +1723,133 @@
   }
 
   /* اعمالِ وضعیت/یادداشت: تأییدِ پرداخت موجودی را کم می‌کند و فایلِ وضعیت را می‌سازد */
+  /* ---------- v64 — گزارشِ فروش ----------
+     بر اساسِ سفارش‌هایِ پرداخت‌شده (تأییدشده و ارسال‌شده)؛
+     «۷ روزِ گذشته» و «۳۰ روزِ گذشته»، بر اساسِ زمانِ تأییدِ پرداخت. */
+  function renderRevenue() {
+    var box = document.getElementById('orders-revenue');
+    if (!box) return;
+    var now = Date.now();
+    var sum = function (from) {
+      var t = 0, n = 0;
+      (data.orders || []).forEach(function (o) {
+        if (o.status !== 'paid' && o.status !== 'shipped') return;
+        var at = o.paidAt || o.updated || o.created || 0;
+        if (at >= from) { t += (o.pricing && o.pricing.payAmount) || 0; n++; }
+      });
+      return { t: t, n: n };
+    };
+    var w = sum(now - 7 * 86400000), m = sum(now - 30 * 86400000);
+    box.innerHTML = 'فروشِ ۷ روزِ گذشته: <b>' + R.faG(w.t) + ' تومان</b> (' + R.fa(w.n) + ' سفارش) · ' +
+      '۳۰ روزِ گذشته: <b>' + R.faG(m.t) + ' تومان</b> (' + R.fa(m.n) + ' سفارش)';
+  }
+
+  /* ---------- v64 — خروجیِ اکسلِ سفارش‌ها ----------
+     همان نمایِ فعلی (تب، جستجو، مرتب‌سازی) به CSV با BOM؛ سازگار با اکسلِ فارسی.
+     مقادیری که با = یا + شروع می‌شوند با ' ایمن می‌شوند تا فرمولِ خطرناک اجرا نشود. */
+  function csvCell(v) {
+    var s = (v == null ? '' : String(v));
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  function exportOrdersCsv() {
+    var pii = piiLoad();
+    var list = filteredOrders(pii);
+    if (!list.length) { msg('pubMsg', 'در این نما سفارشی نیست.', false); return; }
+    var rows = [['کدِ سفارش', 'زمانِ ثبت', 'وضعیت', 'کالاها', 'مبلغِ پرداخت (تومان)', 'خریدار', 'شماره', 'شهر', 'نشانی', 'کدِ رهگیری', 'یادداشت']];
+    list.forEach(function (o) {
+      var p = (pii[o.code] && pii[o.code].buyer) || {};
+      rows.push([
+        o.code || '',
+        new Date(o.created || 0).toLocaleString('fa-IR'),
+        ORDER_STATUS[o.status] || o.status || '',
+        (o.items || []).map(function (it) { return it.name + (it.size ? ' (' + it.size + ')' : '') + ' ×' + it.qty; }).join(' | '),
+        (o.pricing && o.pricing.payAmount) || 0,
+        p.name || '', p.phone || '', p.city || '', p.address || '',
+        o.tracking || '', o.note || ''
+      ]);
+    });
+    var csv = '\uFEFF' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'orders-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    msg('pubMsg', 'خروجیِ ' + R.fa(list.length) + ' سفارش دانلود شد.', true);
+  }
+
+  /* ---------- v64 — فاکتور و برچسبِ پستی ----------
+     یک برگهٔ تمیزِ فارسی که در مرورگر باز می‌شود؛ از منویِ چاپِ مرورگر
+     (گوشی یا کامپیوتر) «ذخیره به‌صورت PDF» یا چاپِ کاغذی. */
+  function openOrderDoc(o, kind) {
+    if (!o) return;
+    var pii = piiLoad();
+    var p = (pii[o.code] && pii[o.code].buyer) || {};
+    var st = ORDER_STATUS[o.status] || o.status || '';
+    var rows = (o.items || []).map(function (it) {
+      return '<tr><td>' + R.esc(it.name) + (it.size ? ' — سایزِ ' + R.esc(it.size) : '') + '</td><td style="text-align:center">' + R.fa(it.qty) + '</td></tr>';
+    }).join('');
+    var pay = (o.pricing && o.pricing.payAmount) || 0;
+    var d = new Date(o.created || Date.now());
+    var head = '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #d81b60;padding-bottom:10px;margin-bottom:14px">' +
+      '<div style="font-size:22px;font-weight:800;color:#d81b60">پلِ بانویی</div>' +
+      '<div style="text-align:left;font-size:13px;line-height:1.9">' + (kind === 'label' ? 'برچسبِ مرسولهٔ پست' : 'فاکتورِ فروش') +
+      '<br>سفارش: <b>' + R.esc(o.code) + '</b><br>تاریخ: ' + d.toLocaleDateString('fa-IR') + ' — وضعیت: ' + st + '</div></div>';
+    var body;
+    if (kind === 'label') {
+      body = '<div style="border:2px dashed #d81b60;border-radius:12px;padding:16px;font-size:16px;line-height:2.2">' +
+        '<div><b>گیرنده:</b> ' + R.esc(p.name || '—') + '</div>' +
+        '<div><b>تلفن:</b> ' + R.esc(p.phone || '—') + '</div>' +
+        '<div><b>نشانی:</b> ' + R.esc(p.city || '') + '، ' + R.esc(p.address || '—') + '</div>' +
+        '<div><b>کدِ مرسوله:</b> ' + R.esc(o.code) + (o.tracking ? ' — رهگیری: ' + R.esc(o.tracking) : '') + '</div>' +
+        '</div><p class="hint" style="margin-top:10px">کالاهای داخلِ بسته: ' + R.esc((o.items || []).map(function (it) { return it.name + ' ×' + it.qty; }).join('، ')) + '</p>';
+    } else {
+      body = '<table style="width:100%;border-collapse:collapse;font-size:14px">' +
+        '<tr style="background:#fce4ec"><th style="text-align:right;padding:8px;border:1px solid #f0c8d4">کالا</th><th style="padding:8px;border:1px solid #f0c8d4">تعداد</th></tr>' +
+        rows + '</table>' +
+        '<p style="text-align:left;font-size:16px;margin-top:12px">مبلغِ قابلِ پرداخت: <b>' + R.faG(pay) + ' تومان</b></p>' +
+        (o.note ? '<p class="hint">یادداشت: ' + R.esc(o.note) + '</p>' : '') +
+        (o.tracking ? '<p class="hint">کدِ رهگیری: ' + R.esc(o.tracking) + '</p>' : '');
+    }
+    var html = '<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>' + (kind === 'label' ? 'برچسبِ پستی' : 'فاکتور') + ' ' + R.esc(o.code) + '</title>' +
+      '<style>body{font-family:Vazirmatn,Tahoma,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;color:#1a1a1a;background:#fff}</style>' +
+      '</head><body>' + head + body +
+      '<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script>' +
+      '</body></html>';
+    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    var w = window.open(URL.createObjectURL(blob), '_blank');
+    if (!w) msg('pubMsg', 'مرورگر برگهٔ جدید را باز نکرد؛ اجازهٔ پنجرهٔ باز (Pop-up) را بده.', false);
+  }
+
+  /* ---------- v64 — اعلانِ پیامکیِ مدیر: خواندن/ذخیرهٔ تنظیم ---------- */
+  function loadNotifyCfg() {
+    var tk = adminToken();
+    if (!tk || !window.NinaAPI || !window.NinaAPI.adminNotifyGet) return;
+    window.NinaAPI.adminNotifyGet(tk).then(function (r) {
+      var c = (r && r.settings) || {};
+      document.getElementById('notifyOn').checked = !!c.on;
+      document.getElementById('notifyOff').checked = !c.on;
+      document.getElementById('notifyPhone').value = c.phone || '';
+    }).catch(function () { /* ساکت؛ تنظیمِ اختیاری است */ });
+  }
+  function saveNotifyCfg() {
+    var tk = adminToken();
+    var m = document.getElementById('notifyMsg');
+    if (!tk || !window.NinaAPI || !window.NinaAPI.adminNotifySet) {
+      msg('notifyMsg', 'اول توکنِ مدیر را در بالا ذخیره کن.', false); return;
+    }
+    var on = document.getElementById('notifyOn').checked;
+    var phone = document.getElementById('notifyPhone').value.trim();
+    window.NinaAPI.adminNotifySet(tk, { on: on, phone: on ? phone : '' }).then(function (r) {
+      msg('notifyMsg', on ? 'اعلانِ پیامکی روشن شد؛ از این پس هر سفارشِ تازه و پرداختِ تأییدشده پیامک می‌آید.' : 'اعلانِ پیامکی خاموش شد.', true);
+      if (on) loadNotifyCfg();
+    }).catch(function (e) {
+      msg('notifyMsg', ((e && e.message) || 'ذخیره نشد'), false);
+    });
+  }
+
   function applyOrder(code) {
     var o = findOrder(code);
     if (!o) return;
@@ -1797,6 +1924,8 @@
     });
     var s = document.getElementById('ordSort');
     if (s) s.addEventListener('change', function () { ordSort = s.value; renderOrders(); });
+    var csv = document.getElementById('ordCsv');
+    if (csv) csv.addEventListener('click', exportOrdersCsv);
     var q = document.getElementById('ordSearch');
     if (q) {
       var t = null;
@@ -1830,11 +1959,24 @@
     return hay.indexOf(q) > -1;
   }
 
+  /* v64 — لیستِ فیلترشده و مرتب‌شدهٔ نمایِ فعلی؛ هم برایِ نمایش، هم برایِ خروجیِ اکسل */
+  function filteredOrders(pii) {
+    var list = (data.orders || []).filter(function (o) { return !!o.archived === ordArchived; });
+    if (ordFilter !== 'all') list = list.filter(function (o) { return o.status === ordFilter; });
+    if (ordQuery) list = list.filter(function (o) { return orderMatches(o, pii); });
+    return list.slice().sort(function (a, b) {
+      if (ordSort === 'old') return (a.created || 0) - (b.created || 0);
+      if (ordSort === 'exp') return ((b.pricing && b.pricing.payAmount) || 0) - ((a.pricing && a.pricing.payAmount) || 0);
+      return (b.created || 0) - (a.created || 0);
+    });
+  }
+
   /* چهار کاشیِ شمارندهٔ بالای لیستِ سفارش‌ها — بایگانی‌شده‌ها حساب نمی‌شوند */
   function renderOrderCounts() {
     var box = document.getElementById('orders-counts');
     if (!box) return;
     var os = (data.orders || []).filter(function (o) { return !o.archived; });
+    renderRevenue();
     var t0 = new Date(); t0.setHours(0, 0, 0, 0);
     var today = os.filter(function (o) { return o.created >= t0.getTime(); }).length;
     var by = function (st) { return os.filter(function (o) { return o.status === st; }).length; };
@@ -1851,16 +1993,9 @@
     if (!box) return;
     renderOrderCounts();
     var pii = piiLoad();
-    /* v63 — فقط سفارش‌هایِ همین نما (فعال یا بایگانی)، همیشه مرتب بر اساس
+    /* v64 — فقط سفارش‌هایِ همین نما (فعال یا بایگانی)، همیشه مرتب بر اساس
        تاریخِ ثبت: جدیدترین بالا؛ جستجو و مرتب‌سازی هم کار می‌کند. */
-    var list = (data.orders || []).filter(function (o) { return !!o.archived === ordArchived; });
-    if (ordFilter !== 'all') list = list.filter(function (o) { return o.status === ordFilter; });
-    if (ordQuery) list = list.filter(function (o) { return orderMatches(o, pii); });
-    list = list.slice().sort(function (a, b) {
-      if (ordSort === 'old') return (a.created || 0) - (b.created || 0);
-      if (ordSort === 'exp') return ((b.pricing && b.pricing.payAmount) || 0) - ((a.pricing && a.pricing.payAmount) || 0);
-      return (b.created || 0) - (a.created || 0);
-    });
+    var list = filteredOrders(pii);
     var toolbar =
       '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px 0;">' +
         '<button class="btn btn-sm' + (!ordArchived ? ' btn-primary' : '') + '" data-ordtab="active">فعال</button>' +
@@ -1871,6 +2006,7 @@
           '<option value="old"' + (ordSort === 'old' ? ' selected' : '') + '>قدیمی‌ترین</option>' +
           '<option value="exp"' + (ordSort === 'exp' ? ' selected' : '') + '>گران‌ترین</option>' +
         '</select>' +
+        '<button class="btn btn-sm" id="ordCsv" title="همان چیزی که در این نما می‌بینی، به‌صورتِ فایلِ اکسل">خروجیِ اکسل</button>' +
       '</div>';
     if (!list.length) {
       box.innerHTML = toolbar + '<p class="hint">' + (ordArchived ? 'بایگانی خالی است.' : 'سفارشی در این نما نیست.') + '</p>';
@@ -1893,21 +2029,31 @@
       var lines = (o.items || []).map(function (it) {
         return R.esc(it.name) + (it.size ? ' (' + R.esc(it.size) + ')' : '') + ' ×' + R.fa(it.qty);
       }).join('، ');
+      /* v64 — سفارشِ بیش از یک روز بدونِ پرداخت: برچسبِ نارنجی */
+      var staleUnpaid = (o.status === 'created' && (Date.now() - (o.created || 0)) > 86400000);
+      /* v64 — شمارهٔ خریدار قابلِ لمس: تماس و پیامک از خودِ گوشی */
+      var phoneLinks = p.phone
+        ? '<a href="tel:' + R.esc(p.phone) + '" style="color:inherit">' + R.esc(p.phone) + '</a> · ' +
+          '<a href="sms:' + R.esc(p.phone) + '" style="color:inherit">پیامک</a>'
+        : '';
       return '<div class="order-item' + (o.status === 'sent' ? ' needs-review' : '') + '">' +
         '<div class="oi-head"><b>' + R.esc(o.code) + '</b>' +
           '<span class="oi-amount">' + R.faG(o.pricing && o.pricing.payAmount) + ' تومان</span>' +
           '<span class="oi-date">' + R.fa(new Date(o.created).toLocaleDateString('fa-IR')) + '</span></div>' +
+        (staleUnpaid ? '<p><span style="background:#fff3e0;border:1px solid #e8c48a;color:#8a5a00;border-radius:999px;padding:2px 10px;font-size:12px">⏰ بیش از یک روز بدونِ پرداخت — تماس بگیر یا یادآوری کن</span></p>' : '') +
         '<div class="oi-items">' + lines + '</div>' +
         (o.paidVia === 'sms' ? '<p><span class="chip-sms">تأییدِ خودکارِ پیامکی</span></p>' : '') +
         (o.receiptText ? '<p class="hint"><b>متنِ رسیدِ مشتری:</b> ' + R.esc(o.receiptText) + '</p>' : '') +
         (o.receiptImg ? '<p class="hint"><b>عکسِ رسیدِ مشتری:</b><br><img class="receipt-img" src="' + o.receiptImg + '" alt="رسیدِ پرداخت"></p>' : '') +
-        (p.name ? '<div class="oi-pii"><b>خریدار:</b> ' + R.esc(p.name) + ' · ' + R.esc(p.phone || '') +
+        (p.name ? '<div class="oi-pii"><b>خریدار:</b> ' + R.esc(p.name) + ' · ' + phoneLinks +
           '<br><b>نشانی:</b> ' + R.esc(((p.city || '') + '، ' + (p.address || '')).replace(/^، /, '')) + '</div>' : '') +
         '<div class="oi-actions">' +
           '<select id="st-' + R.esc(o.code) + '">' + opts + '</select>' +
           '<input id="nt-' + R.esc(o.code) + '" placeholder="یادداشت برایِ مشتری (اختیاری)">' +
           '<button class="btn btn-primary btn-sm" data-apply="' + R.esc(o.code) + '">اعمال</button>' +
           '<button class="btn btn-sm" data-arch="' + R.esc(o.code) + '">' + (ordArchived ? 'بازگردانی' : 'بایگانی') + '</button>' +
+          '<button class="btn btn-sm" data-doc="invoice" data-code="' + R.esc(o.code) + '">فاکتور</button>' +
+          '<button class="btn btn-sm" data-doc="label" data-code="' + R.esc(o.code) + '">برچسبِ پستی</button>' +
         '</div>' +
         '<div class="oi-actions">' +
           '<input id="tk-' + R.esc(o.code) + '" class="oi-track" placeholder="کدِ رهگیریِ مرسولهٔ پست (اختیاری)" value="' + R.esc(o.tracking || '') + '">' +
@@ -1921,6 +2067,11 @@
     });
     box.querySelectorAll('[data-arch]').forEach(function (b) {
       b.addEventListener('click', function () { toggleOrderArch(b.getAttribute('data-arch')); });
+    });
+    box.querySelectorAll('[data-doc]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        openOrderDoc(findOrder(b.getAttribute('data-code')), b.getAttribute('data-doc'));
+      });
     });
     bindOrderToolbar();
     /* انتخابگرِ وضعیت رویِ وضعیتِ فعلی بنشیند */
@@ -2722,6 +2873,9 @@
       var savedTk = localStorage.getItem(K_ADMIN_TOKEN);
       if (savedTk) document.getElementById('o-token').value = savedTk;
     } catch (e) {}
+    /* ---------- v64 — اعلانِ پیامکیِ مدیر ---------- */
+    on('notifySave', 'click', saveNotifyCfg);
+    loadNotifyCfg();
     /* ---------- تأییدِ خودکارِ پیامکی ---------- */
     var tpl = 'POST https://api.banooi.ir/api/admin/sms\n' +
       'Authorization: Bearer ADMIN_TOKEN\n' +

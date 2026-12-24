@@ -141,6 +141,13 @@
     adminPatch: function (token, code, patch) {
       return request('PATCH', '/api/admin/orders/' + encodeURIComponent(code), patch, token);
     },
+    /* v64 — تنظیمِ اعلانِ پیامکیِ مدیر */
+    adminNotifyGet: function (token) {
+      return request('GET', '/api/admin/notify', null, token);
+    },
+    adminNotifySet: function (token, s) {
+      return request('PUT', '/api/admin/notify', s, token);
+    },
     /* تأییدِ خودکار با پیامکِ بانکی: متنِ پیامک → تطبیقِ مبلغِ انگشت‌نگار */
     adminSms: function (token, text) {
       return request('POST', '/api/admin/sms', { text: text }, token);

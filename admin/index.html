@@ -417,6 +417,18 @@
           </div>
           <p class="hint" id="o-sync-msg" style="display:none"></p>
           <div id="orders-counts" class="stat-grid" style="margin:12px 0"></div>
+          <div id="orders-revenue" class="hint" style="margin:0 0 12px 0"></div>
+          <div class="panel-card" style="background:#fff7fa;margin:0 0 12px 0">
+            <h3 style="font-size:15px"><i data-ic="bell"></i> اعلانِ پیامکی برایِ خودت</h3>
+            <p class="hint">روشن باشد، هر سفارشِ تازه و هر پرداختِ تأییدشده با پیامک به شماره‌ات می‌آید؛ حتی وقتی پنل بسته است. (قالبِ «admin.notify» باید در پنلِ پیامکِ آریانت ساخته شده باشد و کیف پول شارژ باشد.)</p>
+            <div class="field-row">
+              <label class="hint" style="display:flex;align-items:center;gap:8px"><input type="radio" name="notifySms" id="notifyOn" value="on"> روشن</label>
+              <label class="hint" style="display:flex;align-items:center;gap:8px"><input type="radio" name="notifySms" id="notifyOff" value="off"> خاموش</label>
+              <div class="field" style="flex:1"><label>شمارهٔ من</label><input id="notifyPhone" type="tel" dir="ltr" placeholder="09xxxxxxxxx"></div>
+              <button class="btn btn-primary btn-sm" id="notifySave" style="align-self:end">ذخیره</button>
+            </div>
+            <p class="hint" id="notifyMsg" style="display:none"></p>
+          </div>
           <div class="acc-subtabs" id="orders-subtabs" role="tablist">
             <button class="acc-subtab active" data-ofilter="all">همه</button>
             <button class="acc-subtab" data-ofilter="sent">در انتظارِ بررسی</button>
@@ -683,7 +695,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v63';
+      var EXPECTED = 'v64';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;
