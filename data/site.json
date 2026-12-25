@@ -97,5 +97,6 @@
     "vatPct": 10,
     "surchargeWide": true,
     "surchargeMetro": true
-  }
+  },
+  "gfxBg": "#ffc4e9"
 }
