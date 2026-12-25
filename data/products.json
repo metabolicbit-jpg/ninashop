@@ -361,9 +361,9 @@
     "featured": 1,
     "oldPrice": 0,
     "colors": [],
-    "image": "assets/products/p1798182737445-1-1798182894218.jpg",
+    "image": "assets/products/p1798182737445-1-1798186147845.jpg",
     "name": "پک شهدالعسل بنفش و سفید",
-    "category": "",
+    "category": "لوازم آرایشی",
     "badge": "",
     "price": 385000,
     "weightGrams": 100,
@@ -371,12 +371,12 @@
     "fabric": "",
     "art": "",
     "sizes": [],
-    "stock": 2,
-    "bare": 0,
+    "stock": 25,
+    "bare": 1,
     "images": [
-      "assets/products/p1798182737445-1-1798182894218.jpg"
+      "assets/products/p1798182737445-1-1798186147845.jpg"
     ],
-    "bg": "rgb(255,255,255)",
-    "imgVer": 1798182894218
+    "bg": "rgb(254,254,254)",
+    "imgVer": 1798186147845
   }
 ]
