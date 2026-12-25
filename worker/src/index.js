@@ -480,6 +480,21 @@ async function ensureOtpSchema(env) {
   otpSchemaReady = true;
 }
 
+/* v70 — جدول‌هایِ گفتگویِ پشتیبانی؛ یک بار در هر ایزوله، خودکار */
+let chatSchemaReady = false;
+async function ensureChatSchema(env) {
+  if (chatSchemaReady) return;
+  const stmts = [
+    "CREATE TABLE IF NOT EXISTS chat_threads (id TEXT PRIMARY KEY, name TEXT DEFAULT '', phone TEXT DEFAULT '', subject TEXT DEFAULT '', member_key TEXT DEFAULT '', status TEXT DEFAULT 'open', created_at INTEGER, updated_at INTEGER, admin_seen_at INTEGER DEFAULT 0, last_from TEXT DEFAULT '')",
+    'CREATE TABLE IF NOT EXISTS chat_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, side TEXT NOT NULL, text TEXT DEFAULT \'\', img TEXT DEFAULT \'\', ts INTEGER NOT NULL)',
+    'CREATE INDEX IF NOT EXISTS idx_chat_msgs_thread ON chat_msgs (thread_id, ts)'
+  ];
+  for (const sql of stmts) {
+    try { await env.DB.prepare(sql).run(); } catch (e) { /* از قبل هست */ }
+  }
+  chatSchemaReady = true;
+}
+
 /* هشِ کد: SHA-256 با فلفلِ ثابت — کدِ ۶ رقمی با سقفِ ۵ تلاش و ۲ دقیقه
    انقضا در برابرِ حدس‌زدن محافظت می‌شود؛ فلفل، جدولِ دزدیده‌شده را
    هم بی‌فایده می‌کند. */
@@ -1109,6 +1124,87 @@ export default {
         return json(outQ, 200, origin);
       }
 
+      /* ============================================================
+         v70 — گفتگویِ پشتیبانیِ آنلاین
+         مهمان: نامِ خانوادگی + موبایل + موضوع → شروعِ گفتگو.
+         عضو: فقط موضوع (نام و موبایل از نشست).
+         عکس: data URLِ فشرده (سمتِ مرورگر) — سقفِ ۳۰۰ هزارِ نویسه.
+         پایانِ گفتگو: هم مشتری (POST /api/chat/end) هم مدیر.
+         شناسهٔ گفتگو کدی کم‌تکرار است؛ خواندنش با خودِ شناسه مجاز است.
+         ============================================================ */
+      if (path.startsWith('/api/chat') || path.startsWith('/api/admin/chat')) {
+        await ensureChatSchema(env);
+      }
+
+      if (path === '/api/chat/start' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+        const subject = String(body.subject || '').trim().slice(0, 60);
+        if (!subject) return json({ error: 'موضوعِ گفتگو را انتخاب کن' }, 400, origin);
+        let name = '', phone = '', memberKey = '';
+        if (body.token) {
+          /* عضوِ سایت: نام و موبایل از نشستِ ذخیره‌شده می‌آید */
+          const u = await sessionUser(env, { headers: { get: () => 'Bearer ' + body.token } });
+          if (!u) return json({ error: 'نشستِ منقضی شده؛ دوباره وارد شو' }, 401, origin);
+          name = ((u.name || '') + ' ' + (u.family || '')).trim();
+          phone = u.phone || '';
+          memberKey = u.email || u.phone || '';
+        } else {
+          name = String(body.name || '').trim().slice(0, 60);
+          phone = faDigitsToLatin(body.phone);
+          if (!name) return json({ error: 'نام و نامِ خانوادگی را بنویس' }, 400, origin);
+          if (!/^09\d{9}$/.test(phone)) return json({ error: 'شمارهٔ موبایل معتبر نیست (مثلاً ۰۹۱۲۳۴۵۶۷۸۹)' }, 400, origin);
+        }
+        const id = 'C-' + newCode().slice(2);
+        const now = Date.now();
+        await env.DB.prepare(
+          'INSERT INTO chat_threads (id, name, phone, subject, member_key, status, created_at, updated_at, admin_seen_at) VALUES (?1,?2,?3,?4,?5,\'open\',?6,?6,0)'
+        ).bind(id, name, phone, subject, memberKey, now).run();
+        const greet = 'پشتیبانیِ بانویی، پاسخگویِ سوالاتِ شما هستیم. لطفاً سوال یا توضیحِ خود را بنویسید؛ در اولین فرصت پاسخ می‌دهیم.';
+        await env.DB.prepare('INSERT INTO chat_msgs (thread_id, side, text, img, ts) VALUES (?1,\'admin\',?2,\'\',?3)')
+          .bind(id, greet, now).run();
+        return json({ ok: true, id: id, subject: subject }, 200, origin);
+      }
+
+      if (path === '/api/chat/msg' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body || !body.id) return json({ error: 'شناسهٔ گفتگو نامعتبر است' }, 400, origin);
+        const th = await env.DB.prepare('SELECT status FROM chat_threads WHERE id=?1').bind(String(body.id)).first();
+        if (!th) return json({ error: 'گفتگو پیدا نشد' }, 404, origin);
+        if (th.status !== 'open') return json({ error: 'این گفتگو پایان یافته است' }, 409, origin);
+        const text = String(body.text || '').trim().slice(0, 2000);
+        const img = String(body.img || '');
+        if (img && (img.indexOf('data:image/') !== 0 || img.length > 300000)) {
+          return json({ error: 'عکس خیلی بزرگ است؛ عکسِ کوچک‌تری انتخاب کن' }, 413, origin);
+        }
+        if (!text && !img) return json({ error: 'پیام خالی است' }, 400, origin);
+        const now = Date.now();
+        await env.DB.prepare('INSERT INTO chat_msgs (thread_id, side, text, img, ts) VALUES (?1,\'user\',?2,?3,?4)')
+          .bind(String(body.id), text, img, now).run();
+        await env.DB.prepare('UPDATE chat_threads SET updated_at=?2, last_from=\'user\' WHERE id=?1').bind(String(body.id), now).run();
+        return json({ ok: true, ts: now }, 200, origin);
+      }
+
+      if (path === '/api/chat/thread' && request.method === 'GET') {
+        const id = (url.searchParams.get('id') || '').trim();
+        if (!id) return json({ error: 'شناسهٔ گفتگو نامعتبر است' }, 400, origin);
+        const th = await env.DB.prepare('SELECT id, name, phone, subject, status, created_at, updated_at FROM chat_threads WHERE id=?1').bind(id).first();
+        if (!th) return json({ error: 'گفتگو پیدا نشد' }, 404, origin);
+        const { results } = await env.DB.prepare('SELECT side, text, img, ts FROM chat_msgs WHERE thread_id=?1 ORDER BY ts').bind(id).all();
+        return json({ ok: true, thread: th, msgs: results || [] }, 200, origin);
+      }
+
+      if (path === '/api/chat/end' && request.method === 'POST') {
+        const body = await request.json().catch(() => null);
+        if (!body || !body.id) return json({ error: 'شناسهٔ گفتگو نامعتبر است' }, 400, origin);
+        const now = Date.now();
+        await env.DB.prepare('UPDATE chat_threads SET status=\'ended\', updated_at=?2 WHERE id=?1 AND status=\'open\'')
+          .bind(String(body.id), now).run();
+        await env.DB.prepare('INSERT INTO chat_msgs (thread_id, side, text, img, ts) VALUES (?1,\'sys\',?2,\'\',?3)')
+          .bind(String(body.id), 'گفتگو توسطِ شما پایان یافت. اگر سوالِ تازه‌ای داشتید، گفتگویِ تازه‌ای باز کنید.', now).run();
+        return json({ ok: true }, 200, origin);
+      }
+
       /* ---------- پنلِ مدیر (Bearer ADMIN_TOKEN) ---------- */
       const auth = request.headers.get('Authorization') || '';
       const isAdmin = auth === 'Bearer ' + env.ADMIN_TOKEN;
@@ -1338,6 +1434,73 @@ export default {
             counts: counts,
             expenses: expenses
           }, 200, origin);
+        }
+
+        /* ---------- v70 — گفتگوهایِ پشتیبانی ---------- */
+        if (path === '/api/admin/chats' && request.method === 'GET') {
+          const { results } = await env.DB.prepare(
+            'SELECT id, name, phone, subject, status, created_at, updated_at, admin_seen_at, last_from FROM chat_threads ORDER BY (status=\'open\') DESC, updated_at DESC LIMIT 200'
+          ).all();
+          const rows = results || [];
+          /* شمارِ پیامِ خوانده‌نشدهِ هر گفتگو: پیام‌هایِ مشتریِ بعد از آخرین بازدیدِ مدیر */
+          const { results: unread } = await env.DB.prepare(
+            "SELECT m.thread_id AS thread_id, COUNT(*) AS n FROM chat_msgs m JOIN chat_threads t ON t.id = m.thread_id WHERE m.side='user' AND m.ts > COALESCE(t.admin_seen_at, 0) GROUP BY m.thread_id"
+          ).all();
+          const un = {};
+          (unread || []).forEach(function (r) { un[r.thread_id] = r.n; });
+          const { results: last } = await env.DB.prepare(
+            'SELECT thread_id, text, img, ts FROM chat_msgs WHERE ts IN (SELECT MAX(ts) FROM chat_msgs GROUP BY thread_id)'
+          ).all();
+          const la = {};
+          (last || []).forEach(function (r) { la[r.thread_id] = r; });
+          return json({
+            chats: rows.map(function (t) {
+              return {
+                id: t.id, name: t.name, phone: t.phone, subject: t.subject, status: t.status,
+                created: t.created_at, updated: t.updated_at,
+                unread: un[t.id] || 0,
+                lastText: la[t.id] ? (la[t.id].text || (la[t.id].img ? '📷 عکس' : '')) : '',
+                lastTs: la[t.id] ? la[t.id].ts : 0
+              };
+            })
+          }, 200, origin);
+        }
+
+        const mChat = path.match(/^\/api\/admin\/chat\/([A-Za-z0-9-]+)$/);
+        if (mChat && request.method === 'GET') {
+          const id = mChat[1];
+          const th = await env.DB.prepare('SELECT id, name, phone, subject, status, created_at, updated_at FROM chat_threads WHERE id=?1').bind(id).first();
+          if (!th) return json({ error: 'گفتگو پیدا نشد' }, 404, origin);
+          await env.DB.prepare('UPDATE chat_threads SET admin_seen_at=?2 WHERE id=?1').bind(id, Date.now()).run();
+          const { results } = await env.DB.prepare('SELECT side, text, img, ts FROM chat_msgs WHERE thread_id=?1 ORDER BY ts').bind(id).all();
+          return json({ ok: true, thread: th, msgs: results || [] }, 200, origin);
+        }
+
+        if (mChat && request.method === 'POST') {
+          const body = await request.json().catch(() => null);
+          if (!body) return json({ error: 'بدنهٔ درخواست نامعتبر است' }, 400, origin);
+          const id = mChat[1];
+          const th = await env.DB.prepare('SELECT status FROM chat_threads WHERE id=?1').bind(id).first();
+          if (!th) return json({ error: 'گفتگو پیدا نشد' }, 404, origin);
+          const now = Date.now();
+          if (body.action === 'end') {
+            await env.DB.prepare('UPDATE chat_threads SET status=\'ended\', updated_at=?2 WHERE id=?1').bind(id, now).run();
+            await env.DB.prepare('INSERT INTO chat_msgs (thread_id, side, text, img, ts) VALUES (?1,\'sys\',?2,\'\',?3)')
+              .bind(id, 'گفتگو توسطِ پشتیبانی پایان یافت. ممنون از گفتگوی شما.', now).run();
+            return json({ ok: true }, 200, origin);
+          }
+          if (th.status !== 'open') return json({ error: 'این گفتگو پایان یافته است' }, 409, origin);
+          const text = String(body.text || '').trim().slice(0, 2000);
+          const img = String(body.img || '');
+          if (img && (img.indexOf('data:image/') !== 0 || img.length > 300000)) {
+            return json({ error: 'عکس خیلی بزرگ است' }, 413, origin);
+          }
+          if (!text && !img) return json({ error: 'پیام خالی است' }, 400, origin);
+          await env.DB.prepare('INSERT INTO chat_msgs (thread_id, side, text, img, ts) VALUES (?1,\'admin\',?2,?3,?4)')
+            .bind(id, text, img, now).run();
+          await env.DB.prepare('UPDATE chat_threads SET updated_at=?2, admin_seen_at=?3, last_from=\'admin\' WHERE id=?1')
+            .bind(id, now, now).run();
+          return json({ ok: true, ts: now }, 200, origin);
         }
 
         const mAdmin = path.match(/^\/api\/admin\/orders\/([A-Z0-9-]+)$/);

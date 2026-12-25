@@ -111,6 +111,39 @@
     .guide-row .gr-imgrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
     .guide-row .gr-file { font-size: .8rem; max-width: 100%; }
     .guide-row .gr-have { color: #2e9e6b; font-weight: 600; }
+    /* v70 — گفتگوهایِ پشتیبانی در پنل */
+    .chat-item {
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+      cursor: pointer; display: flex; align-items: center; gap: 10px; background: var(--surface);
+    }
+    .chat-item:hover { border-color: var(--accent); }
+    .chat-item .ci-main { flex: 1; min-width: 0; }
+    .chat-item .ci-name { font-weight: 700; font-size: .9rem; }
+    .chat-item .ci-sub { font-size: .76rem; color: var(--muted); margin-top: 2px; }
+    .chat-item .ci-last { font-size: .78rem; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-item .ci-badge {
+      flex-shrink: 0; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 6px;
+      background: #c0392b; color: #fff; font-size: .72rem; font-weight: 800;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .chat-item .ci-status { flex-shrink: 0; font-size: .7rem; padding: 3px 8px; border-radius: 10px; background: var(--border); color: var(--muted); }
+    .chat-item.ended { opacity: .6; }
+    .chat-msgs { max-height: 46vh; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 10px; margin: 8px 0; background: var(--surface); }
+    .chat-msg { max-width: 85%; margin-bottom: 7px; padding: 8px 12px; border-radius: 14px; font-size: .84rem; line-height: 1.8; }
+    .chat-msg p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    .chat-msg time { display: block; font-size: .66rem; opacity: .6; margin-top: 2px; }
+    .chat-msg.user { margin-inline-start: auto; background: var(--accent); color: #fff; }
+    .chat-msg.admin { margin-inline-end: auto; background: var(--paper); border: 1px solid var(--border); }
+    .chat-msg.sys { max-width: 100%; background: transparent; color: var(--muted); text-align: center; font-size: .76rem; padding: 3px; }
+    .chat-msg img { max-width: 180px; border-radius: 10px; display: block; margin-bottom: 4px; }
+    .chat-thumb { min-height: 0; }
+    .chat-thumb img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+    .chat-composer { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+    .chat-composer input[type="text"] {
+      flex: 1; min-width: 120px; font: inherit; font-size: .88rem;
+      border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; background: var(--paper);
+    }
+    .chat-composer.disabled { opacity: .45; pointer-events: none; }
     /* v66 — نشانگرِ زندهٔ اتصال به سرور، بالای پنل */
     .conn-pill {
       display: inline-flex; align-items: center; gap: 7px;
@@ -230,6 +263,7 @@
           <button class="admin-tab menu-item" data-pane="faq"><i data-ic="message"></i> پرسش‌ها</button>
           <button class="admin-tab menu-item" data-pane="categories"><i data-ic="categories"></i> دسته‌ها</button>
           <button class="admin-tab menu-item" data-pane="orders"><i data-ic="box"></i> سفارش‌ها</button>
+          <button class="admin-tab menu-item" data-pane="chat"><i data-ic="chat"></i> گفتگوها</button>
           <button class="admin-tab menu-item" data-pane="accounting"><i data-ic="wallet"></i> حسابداری</button>
           <button class="admin-tab menu-item" data-pane="publish"><i data-ic="upload"></i> انتشار</button>
         </div>
@@ -535,6 +569,28 @@
         </div>
       </section>
 
+      <!-- v70 — گفتگوهایِ پشتیبانی: فهرستِ گفتگوها + پاسخ‌گوییِ زنده -->
+      <section class="admin-pane" id="pane-chat">
+        <div class="panel-card" id="chatCard">
+          <h3><i data-ic="chat"></i> گفتگوهایِ پشتیبانی</h3>
+          <p class="hint" id="chatHint">در حالِ دریافتِ گفتگوها...</p>
+          <div id="chatList"></div>
+          <div id="chatThreadView" hidden>
+            <button class="btn btn-ghost btn-sm" id="chatBack" type="button"><i data-ic="rotate"></i> بازگشت به فهرست</button>
+            <div id="chatThreadHead" style="margin:10px 0"></div>
+            <div id="chatMsgs" class="chat-msgs"></div>
+            <div id="chatThumb" class="chat-thumb"></div>
+            <div class="chat-composer">
+              <button class="mini-btn" id="chatAttach" type="button" aria-label="پیوستِ عکس"><i data-ic="image"></i></button>
+              <input type="file" id="chatFile" accept="image/*" hidden>
+              <input type="text" id="chatText" placeholder="پاسخِ پشتیبانی..." maxlength="2000">
+              <button class="mini-btn" id="chatSend" type="button" aria-label="ارسالِ پاسخ"><i data-ic="send"></i></button>
+              <button class="mini-btn danger" id="chatEnd" type="button" aria-label="پایانِ گفتگو"><i data-ic="end"></i> پایان</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- حسابداری — چیدمانِ تازه به سبکِ اپ‌هایِ فروشگاهی (پیشخوان): عنوانِ بزرگ،
            کارت‌هایِ تاریخ، خلاصهٔ امروز، نمودارِ خطی با کلیدِ هفتگی/ماهانه، و زیرِ تب‌ها -->
       <section class="admin-pane" id="pane-accounting">
@@ -767,7 +823,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v69';
+      var EXPECTED = 'v70';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

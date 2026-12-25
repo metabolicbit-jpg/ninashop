@@ -208,6 +208,32 @@
     },
     adminPostexTest: function (token) {
       return request('POST', '/api/admin/postex/test', {}, token);
+    },
+
+    /* ---------- v70 — گفتگویِ پشتیبانیِ آنلاین ---------- */
+    chatStart: function (info) {          /* info: {name, phone, subject} یا {token, subject} */
+      return request('POST', '/api/chat/start', info);
+    },
+    chatMsg: function (id, text, img) {
+      return request('POST', '/api/chat/msg', { id: id, text: text || '', img: img || '' });
+    },
+    chatThread: function (id) {
+      return request('GET', '/api/chat/thread?id=' + encodeURIComponent(id));
+    },
+    chatEnd: function (id) {
+      return request('POST', '/api/chat/end', { id: id });
+    },
+    adminChats: function (token) {
+      return request('GET', '/api/admin/chats', null, token);
+    },
+    adminChat: function (token, id) {
+      return request('GET', '/api/admin/chat/' + encodeURIComponent(id), null, token);
+    },
+    adminChatReply: function (token, id, text, img) {
+      return request('POST', '/api/admin/chat/' + encodeURIComponent(id), { text: text || '', img: img || '' }, token);
+    },
+    adminChatEnd: function (token, id) {
+      return request('POST', '/api/admin/chat/' + encodeURIComponent(id), { action: 'end' }, token);
     }
   };
 })();

@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v69';
+  window.__panelVersion = 'v70';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -708,6 +708,137 @@
     row.querySelector('.gr-del').addEventListener('click', function () { row.remove(); });
     document.getElementById('guideRows').appendChild(row);
   }
+  /* ============================================================
+     v70 — گفتگوهایِ پشتیبانی: فهرست، پاسخ، پایان
+     ============================================================ */
+  var chatPollTimer = null;
+  var chatOpenId = null;
+  var chatImg = '';
+  function chatTime(ts) {
+    try {
+      var d = new Date(ts), now = new Date();
+      var hm = d.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' });
+      if (d.toDateString() === now.toDateString()) return hm;
+      return d.toLocaleDateString('fa-IR', { month: 'numeric', day: 'numeric' }) + '، ' + hm;
+    } catch (e) { return ''; }
+  }
+  function loadChats() {
+    var tk = adminToken();
+    if (!tk || !window.NinaAPI || !window.NinaAPI.adminChats) return;
+    window.NinaAPI.adminChats(tk).then(function (r) {
+      var chats = (r && r.chats) || [];
+      var list = document.getElementById('chatList');
+      var hint = document.getElementById('chatHint');
+      if (!list) return;
+      var open = chats.filter(function (c) { return c.status === 'open'; });
+      var unread = chats.reduce(function (s, c) { return s + (c.unread || 0); }, 0);
+      hint.textContent = chats.length
+        ? (open.length + ' گفتگویِ باز' + (unread ? '، ' + unread + ' پیامِ خوانده‌نشده' : '') + '. برایِ پاسخ، رویِ گفتگو بزنید.')
+        : 'هنوز گفتگویی شروع نشده است.';
+      if (chatOpenId) return;   /* صفحهٔ گفتگویِ باز جای فهرست را گرفته */
+      list.innerHTML = chats.map(function (c) {
+        return '<div class="chat-item' + (c.status === 'ended' ? ' ended' : '') + '" data-chat="' + R.esc(c.id) + '">' +
+          '<div class="ci-main">' +
+            '<div class="ci-name">' + R.esc(c.name || 'مهمان') + (c.phone ? ' — <span dir="ltr">' + R.esc(c.phone) + '</span>' : '') + '</div>' +
+            '<div class="ci-sub">' + R.esc(c.subject || '') + ' · ' + R.esc(chatTime(c.updated)) + '</div>' +
+            (c.lastText ? '<div class="ci-last">' + R.esc(c.lastText) + '</div>' : '') +
+          '</div>' +
+          (c.unread ? '<span class="ci-badge">' + c.unread + '</span>' : '') +
+          '<span class="ci-status">' + (c.status === 'open' ? 'باز' : 'پایان') + '</span>' +
+        '</div>';
+      }).join('');
+      list.querySelectorAll('[data-chat]').forEach(function (item) {
+        item.addEventListener('click', function () { openChatThread(item.getAttribute('data-chat')); });
+      });
+    }).catch(function () {});
+  }
+  function chatMsgHTML(m) {
+    if (m.side === 'sys') return '<div class="chat-msg sys"><span>' + R.esc(m.text) + '</span></div>';
+    return '<div class="chat-msg ' + R.esc(m.side) + '">' +
+      (m.img ? '<img src="' + R.esc(m.img) + '" alt="عکسِ پیام" loading="lazy">' : '') +
+      (m.text ? '<p>' + R.esc(m.text) + '</p>' : '') +
+      '<time>' + R.esc(chatTime(m.ts)) + '</time></div>';
+  }
+  function refreshChatThread() {
+    if (!chatOpenId) return;
+    var tk = adminToken();
+    window.NinaAPI.adminChat(tk, chatOpenId).then(function (r) {
+      if (!r || !r.thread) return;
+      var box = document.getElementById('chatMsgs');
+      box.innerHTML = (r.msgs || []).map(chatMsgHTML).join('');
+      box.scrollTop = box.scrollHeight;
+      var ended = r.thread.status !== 'open';
+      document.querySelector('#pane-chat .chat-composer').classList.toggle('disabled', ended);
+      document.getElementById('chatEnd').hidden = ended;
+    }).catch(function () {});
+  }
+  function openChatThread(id) {
+    chatOpenId = id;
+    document.getElementById('chatList').style.display = 'none';
+    document.getElementById('chatHint').style.display = 'none';
+    document.getElementById('chatThreadView').hidden = false;
+    window.NinaAPI.adminChat(adminToken(), id).then(function (r) {
+      if (!r || !r.thread) return;
+      var t = r.thread;
+      document.getElementById('chatThreadHead').innerHTML =
+        '<b>' + R.esc(t.name || 'مهمان') + '</b>' +
+        (t.phone ? ' — <a href="tel:' + R.esc(t.phone) + '" dir="ltr">' + R.esc(t.phone) + '</a>' : '') +
+        ' · موضوع: <b>' + R.esc(t.subject || '') + '</b>' +
+        (t.status === 'open' ? ' · <span style="color:#2e9e6b">باز</span>' : ' · <span style="color:#c0392b">پایان‌یافته</span>');
+      refreshChatThread();
+    }).catch(function () {});
+    if (chatPollTimer) clearInterval(chatPollTimer);
+    chatPollTimer = setInterval(refreshChatThread, 4000);
+  }
+  function closeChatThread() {
+    chatOpenId = null;
+    if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
+    document.getElementById('chatThreadView').hidden = true;
+    document.getElementById('chatList').style.display = '';
+    document.getElementById('chatHint').style.display = '';
+    loadChats();
+  }
+  function bindChat() {
+    var back = document.getElementById('chatBack');
+    if (!back) return;
+    back.addEventListener('click', closeChatThread);
+    var fileIn = document.getElementById('chatFile');
+    var thumb = document.getElementById('chatThumb');
+    document.getElementById('chatAttach').addEventListener('click', function () { fileIn.click(); });
+    fileIn.addEventListener('change', function () {
+      var f = fileIn.files && fileIn.files[0];
+      fileIn.value = '';
+      if (!f) return;
+      compressImage(f, 1000, 0.72).then(function (r) {
+        chatImg = 'data:image/jpeg;base64,' + r.b64;
+        thumb.innerHTML = '<img src="' + chatImg + '" alt="عکسِ پیوست">';
+      }).catch(function () { alert('عکس خوانده نشد'); });
+    });
+    function sendReply() {
+      if (!chatOpenId) return;
+      var text = document.getElementById('chatText').value.trim();
+      if (!text && !chatImg) return;
+      var img = chatImg; chatImg = ''; thumb.innerHTML = '';
+      document.getElementById('chatText').value = '';
+      window.NinaAPI.adminChatReply(adminToken(), chatOpenId, text, img).then(function () {
+        refreshChatThread();
+      }).catch(function (e) {
+        document.getElementById('chatText').value = text;
+        if (img) { chatImg = img; thumb.innerHTML = '<img src="' + img + '" alt="عکسِ پیوست">'; }
+        alert(e.message || 'ارسال نشد');
+      });
+    }
+    document.getElementById('chatSend').addEventListener('click', sendReply);
+    document.getElementById('chatText').addEventListener('keydown', function (e) { if (e.key === 'Enter') sendReply(); });
+    document.getElementById('chatEnd').addEventListener('click', function () {
+      if (!chatOpenId) return;
+      if (!confirm('این گفتگو از سمتِ پشتیبانی پایان یابد؟')) return;
+      window.NinaAPI.adminChatEnd(adminToken(), chatOpenId).then(function () {
+        refreshChatThread();
+      }).catch(function (e) { alert(e.message || 'انجام نشد'); });
+    });
+  }
+
   function collectGuide(p) {
     var fGuide = document.getElementById('f-guide');
     if (!fGuide || !fGuide.checked) { delete p.guide; return; }
@@ -3311,6 +3442,11 @@
        v40 — محتوا هم مثلِ سفارش‌ها همگام می‌شود: قبلاً فقط یک بار در ابتدا
        می‌آمد و پنلی که باز مانده بود، تغییرِ همکار را هرگز نمی‌دید. */
     setInterval(function () { autoHeal(); syncOrders(true); syncContent(); }, 12000);
+
+    /* v70 — گفتگوهایِ پشتیبانی: فهرست هر ۱۲ ثانیه، پیام‌هایِ گفتگویِ باز هر ۴ ثانیه */
+    bindChat();
+    setInterval(function () { loadChats(); }, 12000);
+    loadChats();
     function liveSync() { autoHeal(); syncOrders(true); syncContent(); }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) liveSync();
