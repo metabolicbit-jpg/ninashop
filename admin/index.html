@@ -98,6 +98,19 @@
     .oi-price .sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; padding: 2px 0; }
     .oi-price .sum-row.total { border-top: 1px dashed var(--border); margin-top: 4px; padding-top: 6px; font-weight: 700; }
     .oi-amount[data-price] { cursor: pointer; }
+    /* v69 — سازندهٔ تب‌هایِ راهنمایِ سایز در ویرایشگرِ محصول */
+    .guide-row {
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+      margin-top: 10px; display: grid; gap: 8px; background: var(--surface);
+    }
+    .guide-row .gr-head { display: flex; align-items: center; justify-content: space-between; font-size: .82rem; color: var(--muted); }
+    .guide-row input[type="text"], .guide-row .gr-t, .guide-row .gr-b {
+      width: 100%; box-sizing: border-box; font: inherit; font-size: .9rem;
+      border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--paper);
+    }
+    .guide-row .gr-imgrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+    .guide-row .gr-file { font-size: .8rem; max-width: 100%; }
+    .guide-row .gr-have { color: #2e9e6b; font-weight: 600; }
     /* v66 — نشانگرِ زندهٔ اتصال به سرور، بالای پنل */
     .conn-pill {
       display: inline-flex; align-items: center; gap: 7px;
@@ -260,6 +273,12 @@
             <button class="mini-btn danger" id="removeImg" style="display:none;margin-top:8px" type="button">حذفِ همهٔ عکس‌ها</button>
             <p class="hint">عکس‌ها خودکار کوچک و فشرده می‌شوند (حداکثر ۱۴۰۰ پیکسل، بدونِ افتِ محسوسِ کیفیت) و در لحظهٔ «ذخیره» در ریپو آپلود می‌شوند. با دکمهٔ ★ هر عکس را عکسِ اصلی کن؛ با × حذفش کن.</p>
             <label class="bare-check"><input type="checkbox" id="f-bare"> عکسِ خالص — بدونِ قاب و رنگِ کاور</label>
+          </div>
+          <div class="field">
+            <label class="bare-check"><input type="checkbox" id="f-guide"> دکمهٔ «راهنمایِ سایز» برایِ این محصول</label>
+            <div id="guideRows"></div>
+            <button class="btn btn-ghost" id="addGuideTab" type="button" style="width:100%;margin-top:8px">+ افزودنِ تبِ راهنما</button>
+            <p class="hint">هر تب یک صفحهٔ راهنماست: عنوان، متن و عکسِ دلخواه. خطی که با «-» شروع شود به فهرستِ نقطه‌ای تبدیل می‌شود. اگر راهنما نسازی، محصولاتِ سوتین و شورت به‌طورِ خودکار راهنمایِ پیش‌فرضِ سایت را دارند.</p>
           </div>
           <div class="field-row">
             <div class="field"><label>جنسِ پارچه</label><input id="f-fabric"></div>
@@ -748,7 +767,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v68';
+      var EXPECTED = 'v69';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

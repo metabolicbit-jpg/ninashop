@@ -31,6 +31,146 @@
     return '<button type="button" class="chip color-chip" data-color="' + R.esc(c.name) + '">' + dot + R.esc(c.name) + '</button>';
   }
 
+  /* ============================================================
+     v69 — راهنمایِ سایز: دکمه + پاپ‌آپِ تب‌دارِ نرم و سریع
+     - محصول می‌تواند راهنمایِ خودش را داشته باشد: p.guide = [{t, b, img}]
+       (در پنلِ مدیریت، در ویرایشگرِ محصول ساخته می‌شود)
+     - اگر محصول راهنمایِ خودش را نداشته باشد، سوتین و شورت
+       راهنمایِ پیش‌فرضِ زیبایِ همین‌جا را می‌گیرند.
+     ============================================================ */
+  var GUIDE_SVG = {
+    /* سوتین: نوارِ متر زیرِ سینه و رویِ برجسته‌ترین قسمت */
+    bra: '<svg class="guide-svg" viewBox="0 0 260 130" aria-hidden="true">' +
+      '<path d="M55 34c8-10 26-14 40-8 6 3 10 8 12 14l3 14c1 5-2 9-7 9H64c-8 0-13-6-12-14z" />' +
+      '<path d="M205 34c-8-10-26-14-40-8-6 3-10 8-12 14l-3 14c-1 5 2 9 7 9h39c8 0 13-6 12-14z" />' +
+      '<path d="M110 40h40" /><path d="M52 63c-10 2-18 8-20 16m176-16c10 2 18 8 20 16" />' +
+      '<path d="M32 79h196" stroke-dasharray="5 4"/>' +
+      '<path d="M32 96v-12m0 12h196m0-12v12" />' +
+      '<text x="130" y="116" text-anchor="middle">زیرِ سینه — مماس با خطِ زیرِ سوتین</text>' +
+      '<path d="M20 30v36" stroke-dasharray="4 4"/>' +
+      '<text x="14" y="24" text-anchor="start" font-size="10">رویِ سینه</text>' +
+      '</svg>',
+    /* شورت: عرضِ کمر (افقی) و قدِ فاق (عمودی) */
+    brief: '<svg class="guide-svg" viewBox="0 0 240 150" aria-hidden="true">' +
+      '<path d="M50 30h140c-6 22-14 38-30 52-12 10-20 24-24 40h-32c-4-16-12-30-24-40-16-14-24-30-30-52z"/>' +
+      '<path d="M70 22v16m0-16h100m0 0v16" />' +
+      '<text x="120" y="14" text-anchor="middle">عرضِ کمر</text>' +
+      '<path d="M206 60h-12m12 0v52m0 0h-12" />' +
+      '<text x="216" y="90" text-anchor="middle" font-size="11">قدِ فاق</text>' +
+      '</svg>'
+  };
+  /* جدولِ سایزِ سوتین (سانتی‌متر، سایزبندیِ اروپایی): [زیرِ سینه، [رویِ سینه، سایز]...] */
+  var BRA_TABLE = [
+    ['63–68', [['80–83', '65A']]],
+    ['68–72', [['80', '70A'], ['82.5', '70B'], ['85', '70C'], ['87.5', '70D']]],
+    ['73–77', [['85', '75A'], ['87.5', '75B'], ['90', '75C'], ['92.5', '75D']]],
+    ['78–82', [['90', '80A'], ['92.5', '80B'], ['95', '80C'], ['97.5', '80D']]],
+    ['83–87', [['95', '85A'], ['97.5', '85B'], ['100', '85C'], ['102.5', '85D']]],
+    ['88–92', [['100', '90A'], ['102.5', '90B'], ['105', '90C'], ['107.5', '90D']]],
+    ['93–97', [['105', '95A'], ['107.5', '95B'], ['110', '95C'], ['112.5', '95D']]],
+    ['98–102', [['110', '100A'], ['112.5', '100B'], ['115', '100C'], ['117.5', '100D']]],
+    ['103–107', [['115', '105A'], ['117.5', '105B'], ['120', '105C'], ['122.5', '105D']]]
+  ];
+  var GUIDE_BRA = [
+    { t: 'اندازه‌گیری', svg: 'bra',
+      b: 'گامِ اول: زیرِ سینه را اندازه بگیر\n' +
+         '- یک سوتینِ راحت بپوش و متر را دقیقاً مماس با خطِ زیرِ سوتین، دورِ قفسهٔ سینه بچرخان.\n' +
+         '- متر باید تمامِ دور صاف باشد: نه پیچ‌خورده، نه کشیده.\n' +
+         '- متر را نه خیلی شل و نه خیلی سفت نگه دار؛ مقابلِ آینه این کار راحت‌تر است.\n' +
+         'گامِ دوم: کاپِ سینه (رویِ سینه) را اندازه بگیر\n' +
+         '- همچنان با سوتین، متر را رویِ برجسته‌ترین قسمتِ سینه بچرخان.\n' +
+         '- این‌جا هم متر باید تمامِ دور صاف و بدونِ کشیدگی باشد.\n' +
+         'حالا دو عددِ تو را در تبِ «جدولِ سایز» پیدا کن.' },
+    { t: 'جدولِ سایز', table: 'bra',
+      b: 'اندازه‌ها به سانتی‌متر و سایزِ سوتین‌ها اروپایی (EUR) است.\nبرایِ رویِ سینه، برجسته‌ترین قسمت را اندازه بگیر.' },
+    { t: 'اندازه‌گیریِ شورت', svg: 'brief',
+      b: 'یکی از شورت‌هایِ خودت را بردار و اندازه را مطابقِ آن به دست بیاور؛ شورتی را انتخاب کن که کمتر شسته شده و خاصیتِ کشِ آن از بین نرفته باشد.\n' +
+         '- شورت را کاملاً صاف رویِ سطح پهن کن، بدونِ اینکه کشیده شود.\n' +
+         '- عرضِ کمر: بالاترین بخشِ شورت را با متر یا خط‌کش اندازه بگیر و یادداشت کن.\n' +
+         '- قدِ فاق: فاصلهٔ بالاترین بخشِ شورت از ناحیهٔ کمر تا پایین‌ترین بخشِ فاق را اندازه بگیر.\n' +
+         '- این دو عدد را با اندازه‌هایِ درج‌شده در توضیحاتِ همین محصول مقایسه کن.' }
+  ];
+  var GUIDE_BRIEF = [GUIDE_BRA[2]];
+  function guideFor(p) {
+    if (p.guide && p.guide.length) return p.guide;
+    var c = p.category || '';
+    if (c.indexOf('سوتین') > -1) return GUIDE_BRA;
+    if (c.indexOf('شورت') > -1) return GUIDE_BRIEF;
+    return null;
+  }
+  function guideBodyHTML(t) {
+    var html = '';
+    if (t.img) html += '<img class="guide-img" src="' + R.esc(t.img) + '" alt="' + R.esc(t.t || 'راهنما') + '" loading="lazy">';
+    if (t.svg && GUIDE_SVG[t.svg]) html += GUIDE_SVG[t.svg];
+    if (t.table === 'bra') {
+      html += '<div class="guide-table-wrap"><table class="guide-table"><thead><tr>' +
+        '<th>سایزِ سوتین</th><th>رویِ سینه</th><th>زیرِ سینه</th></tr></thead><tbody>';
+      BRA_TABLE.forEach(function (band) {
+        band[1].forEach(function (row, ri) {
+          html += '<tr>' +
+            (ri === 0 ? '<td rowspan="' + band[1].length + '" class="band">' + band[0] + '</td>' : '') +
+            '<td>' + row[0] + '</td><td>' + row[1] + '</td></tr>';
+        });
+      });
+      html += '</tbody></table></div>';
+    }
+    if (t.b) {
+      var inUl = false;
+      String(t.b).split('\n').forEach(function (line) {
+        line = line.trim();
+        if (!line) return;
+        if (line.charAt(0) === '-') {
+          if (!inUl) { html += '<ul>'; inUl = true; }
+          html += '<li>' + R.esc(line.slice(1).trim()) + '</li>';
+        } else {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          html += '<p>' + R.esc(line) + '</p>';
+        }
+      });
+      if (inUl) html += '</ul>';
+    }
+    return html;
+  }
+  function openGuide(tabs) {
+    var ov = document.createElement('div');
+    ov.className = 'guide-overlay';
+    ov.innerHTML =
+      '<div class="guide-sheet" role="dialog" aria-modal="true" aria-label="راهنمایِ سایز">' +
+        '<div class="guide-head"><b>' + R.icon('ruler') + ' راهنمایِ سایز</b>' +
+          '<button type="button" class="guide-close" aria-label="بستن">' + R.icon('x') + '</button></div>' +
+        '<div class="guide-tabs">' + tabs.map(function (t, i) {
+          return '<button type="button" class="guide-tab' + (i === 0 ? ' active' : '') + '" data-gt="' + i + '">' + R.esc(t.t || 'تبِ ' + (i + 1)) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="guide-body"></div>' +
+      '</div>';
+    document.body.appendChild(ov);
+    document.body.style.overflow = 'hidden';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { ov.classList.add('open'); }); });
+    var body = ov.querySelector('.guide-body');
+    function show(i) {
+      body.classList.remove('in');
+      body.innerHTML = guideBodyHTML(tabs[i]) || '<p class="guide-empty">این تب خالی است.</p>';
+      body.scrollTop = 0;
+      requestAnimationFrame(function () { body.classList.add('in'); });
+    }
+    function closeGuide() {
+      ov.classList.remove('open');
+      document.body.style.overflow = '';
+      setTimeout(function () { ov.remove(); }, 200);
+    }
+    ov.addEventListener('click', function (e) { if (e.target === ov) closeGuide(); });
+    ov.querySelector('.guide-close').addEventListener('click', closeGuide);
+    ov.querySelectorAll('.guide-tab').forEach(function (b) {
+      b.addEventListener('click', function () {
+        ov.querySelectorAll('.guide-tab').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active');
+        show(Number(b.getAttribute('data-gt')));
+      });
+    });
+    show(0);
+  }
+
+
   function coverStyle(p) {
     var a = (p.cover && p.cover[0]) || '#f8c8d8';
     var b = (p.cover && p.cover[1]) || '#fde8ef';
@@ -125,6 +265,7 @@
           '<button type="button" class="btn btn-primary" id="addCart">' + R.icon('bag') + ' افزودن به سبدِ خرید</button>' +
           '<span class="order-note">' + R.icon('shield') + ' بسته‌بندیِ محرمانه — ' + R.esc(site.shipping || 'ارسال به سراسر ایران') + '</span>' +
         '</div>';
+    var guide = guideFor(p);   /* v69 — راهنمایِ سایز: پیش‌فرضِ سوتین/شورت یا راهنمایِ خودِ محصول */
     page.innerHTML =
       '<div class="product-cover">' + cover + galHTML + '</div>' +
       '<div class="product-info">' +
@@ -142,8 +283,13 @@
           (p.colors && p.colors.length ? '<div class="spec-row">' + R.icon('palette') + '<span><b>رنگ:</b></span><span class="chips">' + colorChips + '</span></div>' : '') +
           (site.guarantee ? '<div class="spec-row">' + R.icon('rotate') + '<span>' + R.esc(site.guarantee) + '</span></div>' : '') +
         '</div>' +
+        (guide ? '<button type="button" class="guide-btn" id="guideBtn">' + R.icon('ruler') + ' راهنمایِ سایز و اندازه‌گیری</button>' : '') +
         orderBox +
       '</div>';
+
+    /* راهنمایِ سایز: پاپ‌آپِ تب‌دار */
+    var gBtn = document.getElementById('guideBtn');
+    if (gBtn && guide) gBtn.addEventListener('click', function () { openGuide(guide); });
 
     /* انتخابِ سایز و رنگ: پیامِ سفارشِ واتساپ زنده کامل می‌شود */
     var sel = { size: '', color: '' };

@@ -1781,3 +1781,74 @@ input:disabled { opacity: .55; }
 }
 .prov-grid input { width: 100%; }
 @media (max-width: 480px) { .prov-grid { grid-template-columns: 1fr; } }
+
+/* ============================================================
+   v69 — راهنمایِ سایز: دکمه + پاپ‌آپِ تب‌دار (نرم و سریع)
+   ============================================================ */
+.guide-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; margin: 12px 0 0; padding: 12px 16px;
+  background: transparent; border: 1.5px dashed var(--accent, #d4718e); border-radius: 14px;
+  color: var(--accent, #d4718e); font: inherit; font-size: .9rem; font-weight: 700;
+  cursor: pointer; transition: background .15s ease;
+}
+.guide-btn:active { background: color-mix(in srgb, var(--accent, #d4718e) 10%, transparent); }
+.guide-overlay {
+  position: fixed; inset: 0; z-index: 90;
+  background: rgba(30, 20, 26, 0); backdrop-filter: blur(0px);
+  transition: background .22s ease, backdrop-filter .22s ease;
+}
+.guide-overlay.open { background: rgba(30, 20, 26, .45); backdrop-filter: blur(3px); }
+.guide-sheet {
+  position: absolute; left: 10px; right: 10px; bottom: 10px;
+  max-width: 520px; margin: 0 auto; max-height: min(86vh, 720px);
+  display: flex; flex-direction: column;
+  background: var(--paper, #fff); border: 1px solid var(--line, #eadfe4);
+  border-radius: 22px 22px 18px 18px; box-shadow: 0 18px 50px rgba(60, 20, 40, .25);
+  transform: translateY(28px); opacity: 0;
+  transition: transform .24s cubic-bezier(.2, .8, .3, 1), opacity .2s ease;
+  overflow: hidden;
+}
+.guide-overlay.open .guide-sheet { transform: translateY(0); opacity: 1; }
+.guide-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px 10px; border-bottom: 1px solid var(--line, #eadfe4);
+}
+.guide-head b { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; }
+.guide-close {
+  width: 38px; height: 38px; display: grid; place-items: center;
+  border: 1px solid var(--line, #eadfe4); border-radius: 12px;
+  background: transparent; color: inherit; cursor: pointer;
+}
+.guide-tabs {
+  display: flex; gap: 4px; padding: 8px 12px 0; overflow-x: auto;
+  border-bottom: 1px solid var(--line, #eadfe4); scrollbar-width: none;
+}
+.guide-tabs::-webkit-scrollbar { display: none; }
+.guide-tab {
+  flex-shrink: 0; padding: 9px 14px 11px; background: none; border: none;
+  border-bottom: 2.5px solid transparent; margin-bottom: -1px;
+  font: inherit; font-size: .88rem; font-weight: 600; color: var(--ink-soft, #7a6f77);
+  cursor: pointer; white-space: nowrap;
+}
+.guide-tab.active { color: var(--accent, #d4718e); border-bottom-color: var(--accent, #d4718e); }
+.guide-body { padding: 16px 18px 22px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.guide-body.in { animation: guideIn .22s ease; }
+@keyframes guideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.guide-body p { margin: 0 0 10px; font-size: .92rem; line-height: 1.9; }
+.guide-body ul { margin: 0 0 12px; padding-inline-start: 20px; }
+.guide-body li { font-size: .92rem; line-height: 1.9; margin-bottom: 4px; }
+.guide-body b, .guide-body strong { display: inline-block; margin-top: 4px; }
+.guide-svg { width: 100%; max-width: 340px; display: block; margin: 2px auto 14px; color: var(--accent, #d4718e); }
+.guide-svg path, .guide-svg line { stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.guide-svg text { fill: var(--ink, #3a2e35); stroke: none; font-size: 11px; font-weight: 600; }
+.guide-img { width: 100%; border-radius: 14px; margin: 0 0 12px; display: block; }
+.guide-empty { color: var(--ink-soft, #7a6f77); text-align: center; padding: 20px 0; }
+.guide-table-wrap { margin: 4px 0 12px; border: 1px solid var(--line, #eadfe4); border-radius: 14px; overflow: hidden; }
+.guide-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.guide-table th {
+  background: color-mix(in srgb, var(--accent, #d4718e) 12%, var(--paper, #fff));
+  padding: 9px 6px; font-size: .8rem; position: sticky; top: 0;
+}
+.guide-table td { padding: 8px 6px; text-align: center; border-top: 1px solid var(--line, #eadfe4); }
+.guide-table td.band { font-weight: 800; background: color-mix(in srgb, var(--accent, #d4718e) 6%, var(--paper, #fff)); }

@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v68';
+  window.__panelVersion = 'v69';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -657,6 +657,13 @@
     set('f-stock', p.stock ? R.faG(p.stock) : '');
     var fBare = document.getElementById('f-bare');
     if (fBare) fBare.checked = !!p.bare;
+    /* v69 — راهنمایِ سایز: تیک + تب‌هایِ ذخیره‌شده */
+    var fGuide = document.getElementById('f-guide');
+    if (fGuide) {
+      fGuide.checked = !!(p.guide && p.guide.length);
+      document.getElementById('guideRows').innerHTML = '';
+      (p.guide || []).forEach(function (g) { addGuideRow(g); });
+    }
     /* رنگ‌ها */
     document.getElementById('colorRows').innerHTML = '';
     (p.colors || []).forEach(function (c) {
@@ -670,6 +677,57 @@
   }
   function set(id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? '' : String(v); }
   function get(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+
+  /* v69 — سازندهٔ تب‌هایِ راهنمایِ سایز */
+  function addGuideRow(g) {
+    g = g || {};
+    var row = document.createElement('div');
+    row.className = 'guide-row';
+    row.innerHTML =
+      '<div class="gr-head"><b>تبِ راهنما</b>' +
+        '<button type="button" class="mini-btn danger gr-del" aria-label="حذفِ تب">' + R.icon('trash') + '</button></div>' +
+      '<input class="gr-t" placeholder="عنوانِ تب (مثلاً: جدولِ سایز)">' +
+      '<textarea class="gr-b" rows="4" placeholder="متنِ راهنما؛ هر خط یک جمله. خطی که با «-» شروع شود نقطه‌ای می‌شود."></textarea>' +
+      '<div class="gr-imgrow"><span>عکس (اختیاری):</span><input type="file" accept="image/*" class="gr-file">' +
+      (g.img ? '<span class="gr-have">عکسِ فعلی دارد</span>' : '') + '</div>';
+    row.querySelector('.gr-t').value = g.t || '';
+    row.querySelector('.gr-b').value = g.b || '';
+    row._img = g.img || '';
+    row.querySelector('.gr-file').addEventListener('change', function (e) {
+      var f = e.target.files && e.target.files[0];
+      if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        row._img = String(rd.result);
+        var s = row.querySelector('.gr-have');
+        if (!s) { s = document.createElement('span'); s.className = 'gr-have'; row.querySelector('.gr-imgrow').appendChild(s); }
+        s.textContent = 'عکسِ تازه انتخاب شد';
+      };
+      rd.readAsDataURL(f);
+    });
+    row.querySelector('.gr-del').addEventListener('click', function () { row.remove(); });
+    document.getElementById('guideRows').appendChild(row);
+  }
+  function collectGuide(p) {
+    var fGuide = document.getElementById('f-guide');
+    if (!fGuide || !fGuide.checked) { delete p.guide; return; }
+    var rows = [].slice.call(document.querySelectorAll('#guideRows .guide-row'));
+    var guide = [];
+    var stampG = Date.now();
+    rows.forEach(function (row, gi) {
+      var t = row.querySelector('.gr-t').value.trim();
+      var b = row.querySelector('.gr-b').value.trim();
+      var img = row._img || '';
+      if (img && img.indexOf('data:') === 0) {
+        var gp = 'assets/products/' + p.id + '-guide' + (gi + 1) + '-' + stampG + '.jpg';
+        pendingUploads.push({ path: gp, base64: img.split(',')[1] || '', key: 'products' });
+        saveUploads();
+        img = gp;
+      }
+      if (t || b || img) guide.push({ t: t, b: b, img: img });
+    });
+    if (guide.length) p.guide = guide; else delete p.guide;
+  }
 
   function saveProduct() {
     if (!editing) return;
@@ -694,6 +752,7 @@
     p.stock = Number(R.normDigits(get('f-stock')).replace(/[^\d]/g, '')) || '';
     var fBare = document.getElementById('f-bare');
     p.bare = (fBare && fBare.checked) ? 1 : 0;
+    collectGuide(p);   /* v69 — راهنمایِ سایز */
     /* عکس‌ها: گالری — اولی، عکسِ اصلیِ صفحهٔ هوم است */
     if (imageRemoved) { gallery = []; }
     var galPaths = [];
@@ -2995,6 +3054,12 @@
     loadNotifyCfg();
     /* نشانگرِ اتصال: لمسش = همگام‌سازیِ فوری */
     on('connPill', 'click', function () { syncOrders(false); syncContent(); });
+    /* v69 — راهنمایِ سایز: افزودنِ تب + وقتی تیک می‌خورد و تبِ خالی نیست، یکی می‌سازد */
+    on('addGuideTab', 'click', function () { addGuideRow(); });
+    var fGuideBtn = document.getElementById('f-guide');
+    if (fGuideBtn) fGuideBtn.addEventListener('change', function () {
+      if (fGuideBtn.checked && !document.querySelector('#guideRows .guide-row')) addGuideRow();
+    });
     /* v68 — اکاردئونِ کارت‌ها: فرم‌ها و تنظیمات پیش‌فرضِ بسته‌اند؛ لمسِ عنوان باز و بسته می‌کند */
     document.querySelectorAll('.panel-card[data-fold]').forEach(function (card) {
       card.classList.add('folded');
