@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v70';
+  window.__panelVersion = 'v71';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1106,6 +1106,95 @@
     fillShippingCard();
     fillPostexForm();
     fillBanners();
+    renderGfx();   /* v71 — مدیرِ گرافیکِ سایت */
+  }
+
+  /* ============================================================
+     v71 — گرافیکِ سایت: آیکون‌هایِ پکِ بانویی؛ جایگزینی، بازنشانی،
+     حذفِ جایگزین. جایگزین‌ها در site.gfx ذخیره و با انتشارِ سایت
+     به data/site.json می‌روند؛ عکس‌ها در assets/gfx آپلود می‌شوند.
+     ============================================================ */
+  var GFX_LIST = [
+    { k: 'home', t: 'خانه' }, { k: 'shop', t: 'فروشگاه' }, { k: 'hanger', t: 'لباس' }, { k: 'search', t: 'جستجو' },
+    { k: 'heart', t: 'علاقه‌مندی' }, { k: 'cart', t: 'سبد خرید' }, { k: 'account', t: 'حساب' }, { k: 'package', t: 'بسته‌بندیِ محرمانه' },
+    { k: 'truck', t: 'ارسالِ سریع' }, { k: 'returns', t: 'بازگشتِ کالا' }, { k: 'fabric', t: 'پارچهٔ لطیف' }, { k: 'headset', t: 'پشتیبانی' },
+    { k: 'chat', t: 'گفتگو' }, { k: 'blog', t: 'وبلاگ' }, { k: 'faq', t: 'پرسش‌هایِ متداول' }, { k: 'contact', t: 'تماس' }
+  ];
+  function gfxPreviewSrc(k) {
+    var over = (data.site.gfx || {})[k];
+    return over ? ('../' + over) : ('../assets/icons/' + k + '.png');
+  }
+  function renderGfx() {
+    var grid = document.getElementById('gfxGrid');
+    if (!grid) return;
+    var g = data.site.gfx || {};
+    grid.innerHTML = GFX_LIST.map(function (it) {
+      var over = !!g[it.k];
+      return '<div class="gfx-item' + (over ? ' custom' : '') + '" data-gk="' + it.k + '">' +
+        '<img src="' + gfxPreviewSrc(it.k) + '" alt="' + R.esc(it.t) + '" width="48" height="48" draggable="false">' +
+        '<b>' + R.esc(it.t) + '</b>' +
+        '<span class="gfx-state">' + (over ? 'جایگزین‌شده' : 'پیش‌فرض') + '</span>' +
+        '<span class="gfx-acts">' +
+          '<button type="button" class="btn btn-ghost btn-sm gfx-up" data-gk="' + it.k + '"><i data-ic="image"></i> جایگزینی</button>' +
+          (over ? '<button type="button" class="btn btn-ghost btn-sm gfx-reset" data-gk="' + it.k + '"><i data-ic="rotate"></i> بازنشانی</button>' : '') +
+        '</span>' +
+        '</div>';
+    }).join('');
+    R.paintIcons();
+  }
+  function gfxScale(file, done) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var im = new Image();
+      im.onload = function () {
+        var s = Math.max(im.width, im.height);
+        if (s <= 512) return done(String(fr.result));
+        var k = 512 / s;
+        var cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        done(cv.toDataURL('image/png'));   /* شفافیت حفظ می‌شود */
+      };
+      im.onerror = function () { done(String(fr.result)); };
+      im.src = String(fr.result);
+    };
+    fr.readAsDataURL(file);
+  }
+  function bindGfx() {
+    var grid = document.getElementById('gfxGrid');
+    if (!grid) return;
+    grid.addEventListener('click', function (ev) {
+      var up = ev.target.closest('.gfx-up');
+      var rs = ev.target.closest('.gfx-reset');
+      if (up) {
+        var k = up.getAttribute('data-gk');
+        var inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = 'image/png,image/webp,image/*';
+        inp.onchange = function () {
+          var f = inp.files && inp.files[0];
+          if (!f) return;
+          gfxScale(f, function (durl) {
+            var path = 'assets/gfx/' + k + '-' + Date.now() + '.png';
+            pendingUploads.push({ path: path, base64: (durl.split(',')[1] || ''), key: 'site' });
+            saveUploads();
+            data.site.gfx = data.site.gfx || {};
+            data.site.gfx[k] = path;
+            saveLocal(); markDirty('site');
+            msg('pubMsg', 'آیکون جایگزین شد؛ در حالِ انتشارِ خودکار…', true);
+            autoPublish('site', 'گرافیکِ سایت');
+            renderGfx();
+          });
+        };
+        inp.click();
+      } else if (rs) {
+        var k2 = rs.getAttribute('data-gk');
+        if (data.site.gfx) delete data.site.gfx[k2];
+        saveLocal(); markDirty('site');
+        msg('pubMsg', 'به پیش‌فرض برگشت؛ در حالِ انتشارِ خودکار…', true);
+        autoPublish('site', 'گرافیکِ سایت');
+        renderGfx();
+      }
+    });
   }
 
   /* ---------- بنرهایِ صفحهٔ اصلی: ۳ کارتِ رنگی با عکس و متنِ قابلِ تنظیم ---------- */
@@ -3447,6 +3536,8 @@
     bindChat();
     setInterval(function () { loadChats(); }, 12000);
     loadChats();
+    /* v71 — مدیرِ گرافیکِ سایت */
+    bindGfx();
     function liveSync() { autoHeal(); syncOrders(true); syncContent(); }
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) liveSync();

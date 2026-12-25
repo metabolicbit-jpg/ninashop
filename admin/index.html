@@ -111,6 +111,18 @@
     .guide-row .gr-imgrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
     .guide-row .gr-file { font-size: .8rem; max-width: 100%; }
     .guide-row .gr-have { color: #2e9e6b; font-weight: 600; }
+    /* v71 — گرافیکِ سایت: مدیرِ آیکون‌هایِ پک */
+    .gfx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+    .gfx-item {
+      border: 1px solid var(--border); border-radius: 12px; padding: 10px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 4px; background: var(--surface);
+    }
+    .gfx-item.custom { border-color: var(--accent); }
+    .gfx-item img { width: 48px; height: 48px; object-fit: contain; }
+    .gfx-item b { font-size: .82rem; }
+    .gfx-item .gfx-state { font-size: .72rem; color: var(--muted); }
+    .gfx-item.custom .gfx-state { color: var(--accent); font-weight: 600; }
+    .gfx-item .gfx-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
     /* v70 — گفتگوهایِ پشتیبانی در پنل */
     .chat-item {
       border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
@@ -375,6 +387,12 @@
           <div class="field"><label>ارسال</label><input id="s-shipping"></div>
           <div class="field"><label>ضمانت</label><input id="s-guarantee"></div>
           <button class="btn btn-primary btn-sm" id="saveSite"><i data-ic="save"></i> ذخیره</button>
+        </div>
+        <!-- v71 — گرافیکِ سایت: آیکون‌هایِ پکِ بانویی -->
+        <div class="panel-card" data-fold id="card-gfx">
+          <h3><i data-ic="image"></i> گرافیکِ سایت — آیکون‌هایِ پکِ بانویی</h3>
+          <p class="hint">آیکون‌هایِ تصویریِ سایت: نوارِ پایین، دکمهٔ جستجو، چیپ‌هایِ اعتماد، بخشِ ارزش‌ها، سرصفحهٔ وبلاگ و پرسش‌ها، دکمهٔ شناورِ گفتگو و پیوندِ تماس. «جایگزینی» عکسِ دلخواهت (ترجیحاً PNGِ شفافِ مربع) جای آیکونِ پیش‌فرض می‌نشیند و خودکار منتشر می‌شود؛ «بازنشانی» برمی‌گرداند به پیش‌فرضِ پک.</p>
+          <div class="gfx-grid" id="gfxGrid"></div>
         </div>
         <div class="panel-card" data-fold>
           <h3><i data-ic="message"></i> کانال‌هایِ ارتباط</h3>
@@ -823,7 +841,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v70';
+      var EXPECTED = 'v71';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

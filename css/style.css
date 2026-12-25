@@ -1987,3 +1987,22 @@ input:disabled { opacity: .55; }
 }
 .sp-ended { flex-shrink: 0; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: .8rem; color: var(--ink-soft, #7a6f77); }
 .sp-ended:empty { display: none; }
+
+/* ============================================================
+   v71 — پکِ گرافیکِ بانویی: آیکون‌هایِ تصویری
+   ============================================================ */
+.gfx-ic { display: inline-block; vertical-align: middle; object-fit: contain; pointer-events: none; }
+.bottom-nav a .gfx-ic { width: 22px; height: 22px; }
+.bottom-nav a.cart-tab .gfx-ic {
+  width: 40px; height: 40px; padding: 7px; box-sizing: border-box;
+  background: var(--accent); border-radius: 50%;
+  margin-top: -20px;
+  box-shadow: 0 6px 16px rgba(0,0,0,.18);
+}
+.hd-ic { width: 20px; height: 20px; }
+.t-chip .t-ic { width: 18px; height: 18px; flex: none; }
+.value-item .v-ic { width: 26px; height: 26px; flex: none; margin-top: 2px; }
+.section-head .fl-ic { width: 30px; height: 30px; }
+.footer .f-ic { width: 18px; height: 18px; }
+.sp-fab-img { width: 30px; height: 30px; }
+.sp-ava-img { width: 26px; height: 26px; }

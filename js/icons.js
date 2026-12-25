@@ -580,6 +580,25 @@
     initChrome();
   }
 
+  /* ============================================================
+     v71 — پکِ گرافیکِ بانویی: آیکون‌هایِ تصویریِ سایت + جایگزینیِ
+     دلخواه از پنل. پیش‌فرض: assets/icons/<name>.png؛ اگر مدیر در
+     site.gfx مسیری ذخیره کرده باشد، همان جایگزین می‌شود.
+     ============================================================ */
+  var GFX = {};
+  function setGfx(g) {
+    GFX = g || {};
+    document.querySelectorAll('img[data-gfx]').forEach(function (el) {
+      var over = GFX[el.getAttribute('data-gfx')];
+      if (over) el.src = over;
+    });
+  }
+  function gfxSrc(name) { return GFX[name] || ('assets/icons/' + name + '.png'); }
+  function gfxImg(name, cls, size) {
+    size = size || 24;
+    return '<img class="gfx-ic ' + (cls || '') + '" data-gfx="' + name + '" src="' + gfxSrc(name) + '" alt="" width="' + size + '" height="' + size + '" loading="lazy" draggable="false">';
+  }
+
   window.Nina = {
     ICONS: ICONS, icon: icon, paintIcons: paintIcons,
     ART: ART, art: art,
@@ -591,6 +610,7 @@
     fetchJSON: fetchJSON, bindReveal: bindReveal,
     bindBottomNav: bindBottomNav, registerSW: registerSW,
     wishGet: wishGet, wishHas: wishHas, wishToggle: wishToggle,
-    edgeColor: edgeColor, paintBare: paintBare
+    edgeColor: edgeColor, paintBare: paintBare,
+    setGfx: setGfx, gfxSrc: gfxSrc, gfxImg: gfxImg
   };
 })();

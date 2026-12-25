@@ -118,7 +118,7 @@
 
   function build() {
     /* دکمهٔ شناور */
-    fab = el('<button type="button" class="sp-fab" aria-label="گفتگویِ پشتیبانیِ آنلاین">' + R.icon('chat') + '</button>');
+    fab = el('<button type="button" class="sp-fab" aria-label="گفتگویِ پشتیبانیِ آنلاین">' + R.gfxImg('chat', 'sp-fab-img', 30) + '</button>');
     document.body.appendChild(fab);
     fab.addEventListener('click', openPanel);
 
@@ -127,7 +127,7 @@
     sheet = el(
       '<div class="sp-sheet" role="dialog" aria-modal="true" aria-label="پشتیبانیِ بانویی">' +
         '<div class="sp-head">' +
-          '<div class="sp-head-ava">' + R.icon('chat') + '</div>' +
+          '<div class="sp-head-ava">' + R.gfxImg('headset', 'sp-ava-img', 26) + '</div>' +
           '<div class="sp-head-t"><b>پشتیبانیِ بانویی</b><span>پاسخگویِ سوالاتِ شما هستیم</span></div>' +
           '<button type="button" class="sp-close" aria-label="بستن">' + R.icon('x') + '</button>' +
         '</div>' +
