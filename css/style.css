@@ -2008,3 +2008,15 @@ input:disabled { opacity: .55; }
 .footer .f-ic { width: 18px; height: 18px; }
 .sp-fab-img { width: 30px; height: 30px; }
 .sp-ava-img { width: 26px; height: 26px; }
+
+/* ============================================================
+   v73 — لوگو، آیکون‌هایِ هدر و فوترِ اجتماعی، پکِ دسته‌بندی‌ها
+   ============================================================ */
+.brand-mark { background: none; box-shadow: none; overflow: hidden; }
+.brand-mark .logo-ic { width: 34px; height: 34px; border-radius: var(--r-s); }
+.icon-btn .hd-btn-ic { width: 24px; height: 24px; }
+.theme-btn .theme-ic { width: 24px; height: 24px; transition: transform .3s ease; }
+.theme-btn .theme-ic.night { transform: rotate(180deg); }
+.mn-ic { width: 20px; height: 20px; flex: none; }
+.footer .f-ic { width: 20px; height: 20px; }
+.cat-cover .cover.with-img img { object-fit: cover; }

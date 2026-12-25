@@ -291,8 +291,10 @@
         var inner = c.image
           ? '<div class="cover with-img"><img src="' + R.esc(c.image) + (c.imgVer ? '?v=' + c.imgVer : '') + '" alt="' + R.esc(c.name) + '" loading="lazy" decoding="async"></div>'
           : (first ? coverInner(first) : '<div class="cover">' + R.icon('heart') + '</div>');
+        /* اگر کاور از پکِ آیکونِ دسته‌ها باشد، خودش نام را دارد؛ متنِ تکراری حذف می‌شود */
+        var selfLabeled = c.image && c.image.indexOf('assets/icons/cats/') === 0;
         return '<a class="cat-cover" href="category.html?id=' + encodeURIComponent(c.name) + '" aria-label="دستهٔ ' + R.esc(c.name) + '">' +
-          inner + '<span>' + R.esc(c.name) + '</span></a>';
+          inner + (selfLabeled ? '' : '<span>' + R.esc(c.name) + '</span>') + '</a>';
       }).join('');
     }).catch(function () {});
   }

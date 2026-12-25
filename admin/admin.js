@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v72';
+  window.__panelVersion = 'v73';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -1122,18 +1122,66 @@
      ============================================================ */
   var GFX_LIST = [
     { k: 'home', t: 'خانه' }, { k: 'shop', t: 'فروشگاه' }, { k: 'hanger', t: 'لباس' }, { k: 'search', t: 'جستجو' },
-    { k: 'heart', t: 'علاقه‌مندی' }, { k: 'cart', t: 'سبد خرید' }, { k: 'account', t: 'حساب' }, { k: 'package', t: 'بسته‌بندیِ محرمانه' },
+    { k: 'heart', t: 'علاقه‌مندی' }, { k: 'cart', t: 'سبد خرید' }, { k: 'account', t: 'حسابِ نوارِ پایین' }, { k: 'package', t: 'بسته‌بندیِ محرمانه' },
     { k: 'truck', t: 'ارسالِ سریع' }, { k: 'returns', t: 'بازگشتِ کالا' }, { k: 'fabric', t: 'پارچهٔ لطیف' }, { k: 'headset', t: 'پشتیبانی' },
-    { k: 'chat', t: 'گفتگو' }, { k: 'blog', t: 'وبلاگ' }, { k: 'faq', t: 'پرسش‌هایِ متداول' }, { k: 'contact', t: 'تماس' }
+    { k: 'chat', t: 'گفتگو' }, { k: 'blog', t: 'وبلاگ' }, { k: 'faq', t: 'پرسش‌هایِ متداول' }, { k: 'contact', t: 'تماس' },
+    { k: 'menu', t: 'منویِ همبرگری' }, { k: 'moon', t: 'حالتِ شب' }, { k: 'account2', t: 'حسابِ کاربری (هدر)' },
+    { k: 'insta', t: 'اینستاگرام' }, { k: 'telegram', t: 'تلگرام' }, { k: 'whatsapp', t: 'واتساپ' }
   ];
+  var GFX_CAT_LIST = [
+    { k: 'short', t: 'شورتِ زنانه' }, { k: 'atr', t: 'عطر و ادکلن' }, { k: 'shoeyande', t: 'شوینده' }, { k: 'ghadai', t: 'موادِ غذایی' },
+    { k: 'shal', t: 'شال و روسری' }, { k: 'kafsh', t: 'کفش و صندل' }, { k: 'majlesi', t: 'لباسِ مجلسی' },
+    { k: 'tishirt', t: 'تیشرت' }, { k: 'sutin', t: 'سوتین و ست' }, { k: 'jurab', t: 'جوراب' }
+  ];
+  var gfxTab = 'icons';
+  function gfxCatPath(name) { return 'assets/icons/cats/' + name + '.png'; }
   function gfxPreviewSrc(k) {
     var over = (data.site.gfx || {})[k];
+    if (k === 'logo') return over ? ('../' + over) : '../assets/icons/logo.png';
     return over ? ('../' + over) : ('../assets/icons/' + k + '.png');
   }
   function renderGfx() {
     var grid = document.getElementById('gfxGrid');
     if (!grid) return;
+    document.querySelectorAll('.gfx-tab').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-gtab') === gfxTab);
+    });
     var g = data.site.gfx || {};
+    if (gfxTab === 'logo') {
+      var over = !!g.logo;
+      grid.innerHTML = '<div class="gfx-item gfx-logo' + (over ? ' custom' : '') + '">' +
+        '<img src="' + gfxPreviewSrc('logo') + '" alt="لوگو" width="96" height="96" draggable="false">' +
+        '<b>لوگویِ بانویی</b>' +
+        '<span class="gfx-state">' + (over ? 'جایگزین‌شده' : 'پیش‌فرضِ پک') + '</span>' +
+        '<span class="gfx-acts">' +
+          '<button type="button" class="btn btn-ghost btn-sm gfx-up" data-gk="logo"><i data-ic="image"></i> جایگزینی</button>' +
+          (over ? '<button type="button" class="btn btn-ghost btn-sm gfx-reset" data-gk="logo"><i data-ic="rotate"></i> بازنشانی</button>' : '') +
+        '</span></div>';
+      R.paintIcons();
+      return;
+    }
+    if (gfxTab === 'cats') {
+      var cats = data.categories || [];
+      grid.innerHTML = GFX_CAT_LIST.map(function (it) {
+        var path = gfxCatPath(it.k);
+        var owner = cats.filter(function (c) { return c && c.image === path; })[0];
+        var opts = cats.map(function (c) { return '<option value="' + R.esc(c.name) + '">' + R.esc(c.name) + '</option>'; }).join('');
+        return '<div class="gfx-item' + (owner ? ' custom' : '') + '" data-gk="' + it.k + '">' +
+          '<img src="../' + path + '" alt="' + R.esc(it.t) + '" width="72" height="72" draggable="false">' +
+          '<b>' + R.esc(it.t) + '</b>' +
+          '<span class="gfx-state">' + (owner ? ('رویِ «' + R.esc(owner.name) + '»') : 'بدونِ انتساب') + '</span>' +
+          '<span class="gfx-acts">' +
+            (owner
+              ? '<button type="button" class="btn btn-ghost btn-sm gfx-unassign" data-gk="' + it.k + '"><i data-ic="trash"></i> حذفِ انتساب</button>'
+              : (opts
+                ? '<select class="gfx-cat-sel" data-gk="' + it.k + '">' + opts + '</select>' +
+                  '<button type="button" class="btn btn-ghost btn-sm gfx-assign" data-gk="' + it.k + '"><i data-ic="check"></i> انتساب</button>'
+                : '<span class="gfx-state">اول در تبِ دسته‌ها دسته بساز</span>')) +
+          '</span></div>';
+      }).join('');
+      R.paintIcons();
+      return;
+    }
     grid.innerHTML = GFX_LIST.map(function (it) {
       var over = !!g[it.k];
       return '<div class="gfx-item' + (over ? ' custom' : '') + '" data-gk="' + it.k + '">' +
@@ -1169,6 +1217,13 @@
   function bindGfx() {
     var grid = document.getElementById('gfxGrid');
     if (!grid) return;
+    /* v73 — تب‌هایِ مدیرِ گرافیک */
+    document.querySelectorAll('.gfx-tab').forEach(function (b) {
+      b.addEventListener('click', function () {
+        gfxTab = b.getAttribute('data-gtab') || 'icons';
+        renderGfx();
+      });
+    });
     /* v72 — رنگِ پس‌زمینهٔ دایره‌ها */
     var gb = document.getElementById('gfxBg'), gh = document.getElementById('gfxBgHex');
     if (gb && gh) {
@@ -1185,6 +1240,34 @@
       });
     }
     grid.addEventListener('click', function (ev) {
+      /* v73 — انتسابِ آیکونِ پک به دسته‌بندی */
+      var asg = ev.target.closest('.gfx-assign');
+      var unas = ev.target.closest('.gfx-unassign');
+      if (asg) {
+        var k3 = asg.getAttribute('data-gk');
+        var sel = grid.querySelector('.gfx-cat-sel[data-gk="' + k3 + '"]');
+        var cname = sel ? sel.value : '';
+        var cat = (data.categories || []).filter(function (c) { return c && c.name === cname; })[0];
+        if (!cat) { msg('pubMsg', 'دسته را انتخاب کن.', false); return; }
+        cat.image = gfxCatPath(k3); delete cat.imgVer;
+        saveLocal(); markDirty('categories');
+        msg('pubMsg', 'آیکون به دسته منتسب شد؛ در حالِ انتشارِ خودکار…', true);
+        autoPublish('categories', 'آیکونِ دسته‌بندی‌ها');
+        renderGfx();
+        return;
+      }
+      if (unas) {
+        var k4 = unas.getAttribute('data-gk');
+        var path4 = gfxCatPath(k4);
+        (data.categories || []).forEach(function (c) {
+          if (c && c.image === path4) { delete c.image; delete c.imgVer; }
+        });
+        saveLocal(); markDirty('categories');
+        msg('pubMsg', 'انتساب حذف شد؛ در حالِ انتشارِ خودکار…', true);
+        autoPublish('categories', 'آیکونِ دسته‌بندی‌ها');
+        renderGfx();
+        return;
+      }
       var up = ev.target.closest('.gfx-up');
       var rs = ev.target.closest('.gfx-reset');
       if (up) {

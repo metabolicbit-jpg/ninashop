@@ -153,8 +153,10 @@
   function bindThemeToggle() {
     var btn = document.querySelector('.theme-btn');
     if (!btn) return;
+    /* v73 — ماهِ پکِ گرافیک؛ در حالتِ شب وارونه می‌شود تا وضعیت معلوم باشد */
     var syncIcon = function () {
-      btn.innerHTML = icon(getTheme() === 'day' ? 'moon' : 'sun');
+      var night = getTheme() !== 'day';
+      btn.innerHTML = gfxImg('moon', 'theme-ic' + (night ? ' night' : ''), 24);
     };
     syncIcon();
     btn.addEventListener('click', function () {

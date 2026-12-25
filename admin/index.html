@@ -128,6 +128,16 @@
     .gfx-bgctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .gfx-bgctl input[type="color"] { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
     .gfx-bgctl input[type="text"] { width: 110px; }
+    /* v73 — تب‌هایِ مدیرِ گرافیک + انتسابِ دسته */
+    .gfx-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .gfx-tab {
+      border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      border-radius: 999px; padding: 7px 14px; font: inherit; font-size: .82rem; cursor: pointer;
+    }
+    .gfx-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink, #fff); font-weight: 600; }
+    .gfx-item.gfx-logo { grid-column: 1 / -1; max-width: 260px; }
+    .gfx-item.gfx-logo img { width: 96px; height: 96px; border-radius: 16px; }
+    .gfx-item select.gfx-cat-sel { width: 100%; font: inherit; font-size: .78rem; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
     /* v72 — هشدارِ عکسِ گم‌شده در فهرستِ محصولات */
     .admin-item .img-broken-warn { display: none; color: #c0392b; font-size: .72rem; font-weight: 600; }
     .admin-item.img-broken .img-broken-warn { display: block; }
@@ -400,7 +410,12 @@
         <!-- v71 — گرافیکِ سایت: آیکون‌هایِ پکِ بانویی -->
         <div class="panel-card" data-fold id="card-gfx">
           <h3><i data-ic="image"></i> گرافیکِ سایت — آیکون‌هایِ پکِ بانویی</h3>
-          <p class="hint">آیکون‌هایِ تصویریِ سایت: نوارِ پایین، دکمهٔ جستجو، چیپ‌هایِ اعتماد، بخشِ ارزش‌ها، سرصفحهٔ وبلاگ و پرسش‌ها، دکمهٔ شناورِ گفتگو و پیوندِ تماس. «جایگزینی» عکسِ دلخواهت (ترجیحاً PNGِ شفافِ مربع) جای آیکونِ پیش‌فرض می‌نشیند و خودکار منتشر می‌شود؛ «بازنشانی» برمی‌گرداند به پیش‌فرضِ پک.</p>
+          <p class="hint">آیکون‌هایِ تصویریِ سایت و لوگو. «جایگزینی» عکسِ دلخواهت (ترجیحاً PNGِ شفافِ مربع) جای پیش‌فرض می‌نشیند و خودکار منتشر می‌شود؛ «بازنشانی» برمی‌گرداند به پیش‌فرضِ پک. در تبِ «دسته‌بندی‌ها» می‌توانی آیکونِ آمادهٔ پک را رویِ هر دسته بگذاری.</p>
+          <div class="gfx-tabs">
+            <button type="button" class="gfx-tab active" data-gtab="icons">آیکون‌هایِ سایت</button>
+            <button type="button" class="gfx-tab" data-gtab="logo">لوگو</button>
+            <button type="button" class="gfx-tab" data-gtab="cats">دسته‌بندی‌ها</button>
+          </div>
           <div class="gfx-grid" id="gfxGrid"></div>
           <div class="gfx-bgrow">
             <label for="gfxBg">رنگِ پس‌زمینهٔ دایره‌ها (سبد خرید، گفتگو، پشتیبانی)</label>
@@ -858,7 +873,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v72';
+      var EXPECTED = 'v73';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;
