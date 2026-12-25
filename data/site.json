@@ -98,5 +98,8 @@
     "surchargeWide": true,
     "surchargeMetro": true
   },
-  "gfxBg": "#ffc4e9"
+  "gfxBg": "#ffc4e9",
+  "gfx": {
+    "truck": "assets/gfx/truck-1798187512248.png"
+  }
 }
