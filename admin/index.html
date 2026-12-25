@@ -123,6 +123,15 @@
     .gfx-item .gfx-state { font-size: .72rem; color: var(--muted); }
     .gfx-item.custom .gfx-state { color: var(--accent); font-weight: 600; }
     .gfx-item .gfx-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+    .gfx-bgrow { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); }
+    .gfx-bgrow label { font-size: .82rem; color: var(--muted); display: block; margin-bottom: 6px; }
+    .gfx-bgctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .gfx-bgctl input[type="color"] { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    .gfx-bgctl input[type="text"] { width: 110px; }
+    /* v72 — هشدارِ عکسِ گم‌شده در فهرستِ محصولات */
+    .admin-item .img-broken-warn { display: none; color: #c0392b; font-size: .72rem; font-weight: 600; }
+    .admin-item.img-broken .img-broken-warn { display: block; }
+    .admin-item.img-broken .swatch { outline: 2px solid #c0392b; outline-offset: -2px; }
     /* v70 — گفتگوهایِ پشتیبانی در پنل */
     .chat-item {
       border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
@@ -393,6 +402,14 @@
           <h3><i data-ic="image"></i> گرافیکِ سایت — آیکون‌هایِ پکِ بانویی</h3>
           <p class="hint">آیکون‌هایِ تصویریِ سایت: نوارِ پایین، دکمهٔ جستجو، چیپ‌هایِ اعتماد، بخشِ ارزش‌ها، سرصفحهٔ وبلاگ و پرسش‌ها، دکمهٔ شناورِ گفتگو و پیوندِ تماس. «جایگزینی» عکسِ دلخواهت (ترجیحاً PNGِ شفافِ مربع) جای آیکونِ پیش‌فرض می‌نشیند و خودکار منتشر می‌شود؛ «بازنشانی» برمی‌گرداند به پیش‌فرضِ پک.</p>
           <div class="gfx-grid" id="gfxGrid"></div>
+          <div class="gfx-bgrow">
+            <label for="gfxBg">رنگِ پس‌زمینهٔ دایره‌ها (سبد خرید، گفتگو، پشتیبانی)</label>
+            <div class="gfx-bgctl">
+              <input type="color" id="gfxBg" value="#ff96d5">
+              <input type="text" id="gfxBgHex" dir="ltr" placeholder="#ff96d5">
+              <button type="button" class="btn btn-primary btn-sm" id="gfxBgSave"><i data-ic="save"></i> ذخیرهٔ رنگ</button>
+            </div>
+          </div>
         </div>
         <div class="panel-card" data-fold>
           <h3><i data-ic="message"></i> کانال‌هایِ ارتباط</h3>
@@ -841,7 +858,7 @@
        «رفرش» بالای پنل می‌آید — وگرنه دکمه‌هایِ تازه بی‌صدا کار نمی‌کنند و
        مدیر فکر می‌کند سایت خراب است */
     (function () {
-      var EXPECTED = 'v71';
+      var EXPECTED = 'v72';
       function check() {
         if (window.__panelVersion === EXPECTED) return;
         if (document.getElementById('stalePanelBanner')) return;

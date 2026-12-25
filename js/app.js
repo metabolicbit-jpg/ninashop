@@ -650,6 +650,8 @@
   /* ---------- محتوای سایت از site.json ---------- */
   function renderSite() {
     R.setGfx(site.gfx);   /* v71 — آیکون‌هایِ جایگزینِ مدیر، اگر باشد */
+    /* v72 — رنگِ پس‌زمینهٔ دایره‌ها (سبد، گفتگو، پشتیبانی) از پنل */
+    document.documentElement.style.setProperty('--gfx-bg', site.gfxBg || '#ff96d5');
     document.querySelectorAll('[data-site="name"]').forEach(function (el) { el.textContent = site.name || 'بانویی'; });
     document.querySelectorAll('[data-site="tagline"]').forEach(function (el) { el.textContent = site.tagline || ''; });
     document.querySelectorAll('[data-site="about"]').forEach(function (el) { el.textContent = site.about || ''; });

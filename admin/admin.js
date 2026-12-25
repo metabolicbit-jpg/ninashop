@@ -9,7 +9,7 @@
      لود این نشان را چک می‌کند؛ اگر admin.js کهنه از کشِ سرویس‌ورکر آمده
      باشد، بنرِ «رفرش کن» بالای پنل می‌آید — دیگر هیچ دکمه‌ای بی‌صدا
      کارنکردنی نمی‌ماند */
-  window.__panelVersion = 'v71';
+  window.__panelVersion = 'v72';
   var R = window.Nina;
   var Pay = window.Nina && window.Nina.Pay;
 
@@ -533,14 +533,15 @@
     box.innerHTML = list.map(function (p) {
       var i = data.products.indexOf(p);
       var swatchInner = p.image
-        ? '<img src="' + R.esc(siteSrc(p.image, p.imgVer)) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">'
+        ? '<img src="' + R.esc(siteSrc(p.image, p.imgVer)) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit" onerror="this.closest(\'.admin-item\').classList.add(\'img-broken\')">'
         : R.icon(p.icon || 'heart');
       return '<div class="admin-item">' +
         '<span class="swatch" style="background:linear-gradient(135deg,' +
           R.esc((p.cover && p.cover[0]) || '#f8c8d8') + ',' + R.esc((p.cover && p.cover[1]) || '#fde8ef') + ');overflow:hidden">' +
           swatchInner + '</span>' +
         '<div class="meta"><b>' + R.esc(p.name) + '</b>' +
-          '<span>' + R.esc(p.category || '') + ' — ' + R.faG(p.price) + ' تومان</span></div>' +
+          '<span>' + R.esc(p.category || '') + ' — ' + R.faG(p.price) + ' تومان</span>' +
+          '<span class="img-broken-warn">عکسِ این محصول رویِ سایت پیدا نشد؛ دکمهٔ مداد را بزن و عکس را دوباره انتخاب کن.</span></div>' +
         '<span class="status-pill ' + (p.status !== 'hidden' ? 'on' : 'off') + '">' +
           (p.status !== 'hidden' ? 'نمایش' : 'مخفی') + '</span>' +
         '<div class="acts">' +
@@ -1107,6 +1108,11 @@
     fillPostexForm();
     fillBanners();
     renderGfx();   /* v71 — مدیرِ گرافیکِ سایت */
+    var gb = document.getElementById('gfxBg'), gh = document.getElementById('gfxBgHex');
+    if (gb && gh) {
+      var cur = data.site.gfxBg || '#ff96d5';
+      gb.value = cur; gh.value = cur;
+    }
   }
 
   /* ============================================================
@@ -1163,6 +1169,21 @@
   function bindGfx() {
     var grid = document.getElementById('gfxGrid');
     if (!grid) return;
+    /* v72 — رنگِ پس‌زمینهٔ دایره‌ها */
+    var gb = document.getElementById('gfxBg'), gh = document.getElementById('gfxBgHex');
+    if (gb && gh) {
+      gb.addEventListener('input', function () { gh.value = gb.value; });
+      gh.addEventListener('input', function () { if (/^#[0-9a-fA-F]{6}$/.test(gh.value.trim())) gb.value = gh.value.trim(); });
+      var gbs = document.getElementById('gfxBgSave');
+      if (gbs) gbs.addEventListener('click', function () {
+        var v = (gh.value || '').trim().toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(v)) { msg('pubMsg', 'کدِ رنگ را مثلِ #ff96d5 بنویس.', false); return; }
+        data.site.gfxBg = v;
+        saveLocal(); markDirty('site');
+        msg('pubMsg', 'رنگ ذخیره شد؛ در حالِ انتشارِ خودکار…', true);
+        autoPublish('site', 'رنگِ دایره‌ها');
+      });
+    }
     grid.addEventListener('click', function (ev) {
       var up = ev.target.closest('.gfx-up');
       var rs = ev.target.closest('.gfx-reset');
@@ -2792,6 +2813,50 @@
     }).catch(function () { healBusy = false; });
   }
 
+  /* ============================================================
+     v72 — معاینهٔ رانش (ریشهٔ درستِ «عکس‌ها و محصولاتِ گم‌شده»):
+     تا حالا خودترمیم فقط تغییراتِ خودش را به یاد داشت؛ اگر انتشارِ
+     گیت‌هاب وسط راه می‌افتاد یا حافظهٔ پنل پاک می‌شد، دیتابیس سبز
+     می‌ماند ولی سایتِ گیت‌هابی قدیمی می‌شد و عکس‌ها می‌شکستند.
+     حالا هر دقیقه محتوایِ واقعیِ گیت‌هاب با دیتابیس مقایسه می‌شود؛
+     هر رانشی پیدا شد، خودکار بازمنتشر می‌شود.
+     ============================================================ */
+  var driftTick = 0;
+  function canon(v) {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object') {
+      var o = {}; Object.keys(v).sort().forEach(function (k) { o[k] = canon(v[k]); }); return o;
+    }
+    return v;
+  }
+  function driftCheck() {
+    var u = localStorage.getItem('nina_v1_gh_user'), r = localStorage.getItem('nina_v1_gh_repo');
+    if (!u || !r || healBusy) return;
+    CONTENT_KEYS.forEach(function (k) {
+      var path = FILES[k];
+      if (!path || data[k] == null || dirty[path]) return;
+      fetch('https://raw.githubusercontent.com/' + u + '/' + r + '/main/' + path + '?t=' + Date.now())
+        .then(function (res) {
+          if (res.status === 404) return null;   /* فایل اصلاً در گیت‌هاب نیست = رانشِ کامل */
+          return res.ok ? res.text() : undefined;
+        })
+        .then(function (txt) {
+          if (txt === undefined) return;
+          var remote = null;
+          if (txt !== null) { try { remote = JSON.parse(txt); } catch (e) { return; } }
+          var a = JSON.stringify(canon(data[k]));
+          var b = remote === null ? '' : JSON.stringify(canon(remote));
+          if (a !== b) {
+            dirty[path] = Date.now(); saveDirty();
+            addLog(true, 'خودترمیمیِ رانش: «' + k + '» در گیت‌هاب با دیتابیس فرق داشت؛ بازنشرِ خودکار انجام شد');
+            autoHeal();
+          }
+        })
+        .catch(function () { /* شبکه: دورِ بعد دوباره */ });
+    });
+  }
+  window.__driftNow = driftCheck;   /* برایِ تست و اجرایِ دستی */
+
   function addLog(ok, summary, errors) {
     var log = [];
     try { log = JSON.parse(localStorage.getItem(K_LOG)) || []; } catch (e) {}
@@ -3530,7 +3595,7 @@
        هر ۳۰ ثانیه، و هر بار که تب دوباره دیده می‌شود یا پنجره فوکوس می‌گیرد.
        v40 — محتوا هم مثلِ سفارش‌ها همگام می‌شود: قبلاً فقط یک بار در ابتدا
        می‌آمد و پنلی که باز مانده بود، تغییرِ همکار را هرگز نمی‌دید. */
-    setInterval(function () { autoHeal(); syncOrders(true); syncContent(); }, 12000);
+    setInterval(function () { autoHeal(); syncOrders(true); syncContent(); if (++driftTick % 5 === 0) driftCheck(); }, 12000);
 
     /* v70 — گفتگوهایِ پشتیبانی: فهرست هر ۱۲ ثانیه، پیام‌هایِ گفتگویِ باز هر ۴ ثانیه */
     bindChat();
